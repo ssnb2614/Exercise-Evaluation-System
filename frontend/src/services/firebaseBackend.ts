@@ -272,6 +272,7 @@ export const firebaseApi = {
       [4, '情境四：演後復原與道具繳回清點', `${todayStr}T10:45`, `${todayStr}T11:30`, 'pending', '解除管制、全體人數回報與道具裝備逐項清點歸庫。'],
     ] as const;
 
+    const participatableIds = units.slice(1).map((u) => u.id);
     const scenes = scenesSpec.map(([order, title, ps, pe, status, desc]) => {
       const scId = genId();
       const sc = {
@@ -284,6 +285,7 @@ export const firebaseApi = {
         actual_start: status !== 'pending' ? nowIso() : null,
         actual_end: status === 'completed' ? nowIso() : null,
         status: status as SceneStatus,
+        participating_unit_ids: participatableIds,
         description: desc,
       };
       batch.set(doc(subCol(db, pid, 'scenes'), String(scId)), sc);

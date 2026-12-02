@@ -306,6 +306,24 @@ export function SetupView({
     }
   };
 
+  const handleToggleSceneUnit = async (sc: SceneItem, unitId: number) => {
+    if (readOnly) return;
+    const current = sc.participating_unit_ids || [];
+    const nextIds = current.includes(unitId)
+      ? current.filter((id) => id !== unitId)
+      : [...current, unitId];
+    try {
+      await api.updateScene(
+        sc.id,
+        { participating_unit_ids: nextIds },
+        identity
+      );
+      await onRefresh();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '更新參演編組失敗', 'error');
+    }
+  };
+
   const handleAddUnit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (readOnly || !uName.trim()) return;
@@ -2160,7 +2178,7 @@ export function SetupView({
                   </div>
                   <div className="field-group full">
                     <span className="field-label">
-                      本場參演編組（已排除常駐場控組；勾選後將自動帶入「準備」稽核項目，未勾選預設全體可參演編組）
+                      本場參演編組（已排除場控組；僅勾選的編組才會列入「準備」稽核項目）
                     </span>
                     {snapshot.units.filter((u) => !isControlGroupUnit(u)).length === 0 ? (
                       <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
@@ -2372,12 +2390,10 @@ export function SetupView({
             /* Existing Scenes & Checklist Editor */
             snapshot.scenes.map((sc) => {
               const isOpen = expandedSceneId === sc.id;
-              const sceneUnits =
-                sc.participating_unit_ids && sc.participating_unit_ids.length > 0
-                  ? snapshot.units.filter(
-                      (u) => !isControlGroupUnit(u) && sc.participating_unit_ids!.includes(u.id)
-                    )
-                  : snapshot.units.filter((u) => !isControlGroupUnit(u));
+              const participatableUnits = snapshot.units.filter((u) => !isControlGroupUnit(u));
+              const selectedSet = new Set(sc.participating_unit_ids || []);
+              const sceneUnits = participatableUnits.filter((u) => selectedSet.has(u.id));
+              const unselectedSceneUnits = participatableUnits.filter((u) => !selectedSet.has(u.id));
               const isSceneOver =
                 dragItem?.kind === 'scene' && dragOverId === sc.id && dragItem.id !== sc.id;
               return (
@@ -2490,20 +2506,56 @@ export function SetupView({
                       }}
                     >
                       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ok)' }}>
-                        自動帶入之「準備」稽核項目（依本場參演編組產生）：
+                        自動帶入之「準備」稽核項目（僅點選的編組會列入，點擊下方可即時增減）：
                       </div>
-                      {sceneUnits.length === 0 ? (
-                        <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
-                          尚未設定紅藍演習編組
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: 4 }}>
+                          目前已列入（{sceneUnits.length} 組{!readOnly ? '・點擊可取消' : ''}）：
                         </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          {sceneUnits.map((u) => (
-                            <span key={u.id} className="unit-tag" style={{ background: '#ffffff' }}>
-                              <span className="unit-dot" style={{ background: u.color_tag }} />
-                              【準備】{u.name} 準備就緒確認
-                            </span>
-                          ))}
+                        {sceneUnits.length === 0 ? (
+                          <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                            尚未列入任何編組，請從下方未帶入編組點選加入
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {sceneUnits.map((u) => (
+                              <button
+                                key={u.id}
+                                type="button"
+                                disabled={readOnly}
+                                className="btn btn-sm btn-primary"
+                                style={{ gap: 6 }}
+                                onClick={() => void handleToggleSceneUnit(sc, u.id)}
+                                title={readOnly ? u.name : '點擊取消列入此編組'}
+                              >
+                                <span className="unit-dot" style={{ background: u.color_tag, border: '1px solid rgba(255,255,255,0.6)' }} />
+                                ✓ 【準備】{u.name} 準備就緒確認
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {unselectedSceneUnits.length > 0 && (
+                        <div style={{ marginTop: 4 }}>
+                          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 4 }}>
+                            未帶入編組（{unselectedSceneUnits.length} 組{!readOnly ? '・點擊可加入' : ''}）：
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {unselectedSceneUnits.map((u) => (
+                              <button
+                                key={u.id}
+                                type="button"
+                                disabled={readOnly}
+                                className="btn btn-sm btn-secondary"
+                                style={{ gap: 6 }}
+                                onClick={() => void handleToggleSceneUnit(sc, u.id)}
+                                title={readOnly ? u.name : '點擊加入此編組'}
+                              >
+                                <span className="unit-dot" style={{ background: u.color_tag }} />
+                                + {u.name}
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -2974,7 +3026,7 @@ export function SetupView({
                     </div>
                     <div className="field-group full">
                       <span className="field-label">
-                        本場參演編組（已排除常駐場控組；勾選後自動帶入「準備」稽核項目，未勾選預設全體可參演編組）
+                        本場參演編組（已排除場控組；僅勾選的編組才會列入「準備」稽核項目）
                       </span>
                       {snapshot.units.filter((u) => !isControlGroupUnit(u)).length === 0 ? (
                         <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>

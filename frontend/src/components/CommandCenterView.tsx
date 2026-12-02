@@ -206,11 +206,8 @@ export function CommandCenterView({
 
   const getSceneUnits = (_sceneId: number, unitIds?: number[]) => {
     const activeUnits = snapshot.units.filter((u) => !isControlGroupUnit(u));
-    if (unitIds && unitIds.length > 0) {
-      const set = new Set(unitIds);
-      return activeUnits.filter((u) => set.has(u.id));
-    }
-    return activeUnits;
+    const set = new Set(unitIds || []);
+    return activeUnits.filter((u) => set.has(u.id));
   };
 
   const isSceneAllReady = (sceneId: number, unitIds?: number[]) => {
