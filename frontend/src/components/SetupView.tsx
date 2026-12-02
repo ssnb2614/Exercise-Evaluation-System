@@ -1,0 +1,963 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Building2,
+  ClipboardList,
+  Layers,
+  ListPlus,
+  Plus,
+  Save,
+  Settings2,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { api } from '../api';
+import {
+  ROLE_LABELS,
+  UNIT_COLOR_PRESETS,
+  formatPlannedRange,
+  type ActorIdentity,
+  type ProjectSnapshot,
+  type ProjectStatus,
+  type StaffRole,
+} from '../types';
+
+interface SetupViewProps {
+  snapshot: ProjectSnapshot;
+  identity: ActorIdentity;
+  onNotify: (msg: string, tone?: 'ok' | 'error' | 'info') => void;
+  onRefresh: () => Promise<void>;
+}
+
+type SetupSubTab = 'project' | 'units' | 'staff' | 'scenes';
+
+export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupViewProps) {
+  const [subTab, setSubTab] = useState<SetupSubTab>('scenes');
+
+  // Project form
+  const [pName, setPName] = useState(snapshot.project.name);
+  const [pStart, setPStart] = useState(snapshot.project.start_time);
+  const [pEnd, setPEnd] = useState(snapshot.project.end_time);
+  const [pLocation, setPLocation] = useState(snapshot.project.location);
+  const [pDirector, setPDirector] = useState(snapshot.project.director);
+  const [pStatus, setPStatus] = useState<ProjectStatus>(snapshot.project.status);
+  const [pAccessCode, setPAccessCode] = useState(snapshot.project.access_code);
+  const [pDesc, setPDesc] = useState(snapshot.project.description);
+
+  useEffect(() => {
+    setPName(snapshot.project.name);
+    setPStart(snapshot.project.start_time);
+    setPEnd(snapshot.project.end_time);
+    setPLocation(snapshot.project.location);
+    setPDirector(snapshot.project.director);
+    setPStatus(snapshot.project.status);
+    setPAccessCode(snapshot.project.access_code);
+    setPDesc(snapshot.project.description);
+  }, [snapshot.project]);
+
+  // Unit form
+  const [uName, setUName] = useState('');
+  const [uCode, setUCode] = useState('');
+  const [uContact, setUContact] = useState('');
+  const [uColor, setUColor] = useState(UNIT_COLOR_PRESETS[0]);
+  const [uNotes, setUNotes] = useState('');
+
+  // Staff form
+  const [sName, setSName] = useState('');
+  const [sRole, setSRole] = useState<StaffRole>('instructor');
+  const [sUnitId, setSUnitId] = useState('');
+  const [sPhone, setSPhone] = useState('');
+  const [sRadio, setSRadio] = useState('');
+  const [sNotes, setSNotes] = useState('');
+
+  // Scene form
+  const [scTitle, setScTitle] = useState('');
+  const [scStart, setScStart] = useState('');
+  const [scEnd, setScEnd] = useState('');
+  const [scDesc, setScDesc] = useState('');
+
+  // Per-scene checklist draft
+  const [expandedSceneId, setExpandedSceneId] = useState<number | null>(
+    snapshot.scenes[0]?.id || null
+  );
+  const [ciTitle, setCiTitle] = useState('');
+  const [ciBatchText, setCiBatchText] = useState('');
+  const [ciUnitId, setCiUnitId] = useState('');
+  const [ciCritical, setCiCritical] = useState(false);
+  const [batchMode, setBatchMode] = useState(false);
+
+  const unitMap = useMemo(() => {
+    const m = new Map<number, (typeof snapshot.units)[number]>();
+    snapshot.units.forEach((u) => m.set(u.id, u));
+    return m;
+  }, [snapshot.units]);
+
+  const handleSaveProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.updateProject(
+        snapshot.project.id,
+        {
+          name: pName,
+          start_time: pStart,
+          end_time: pEnd,
+          location: pLocation,
+          director: pDirector,
+          status: pStatus,
+          access_code: pAccessCode,
+          description: pDesc,
+        },
+        identity
+      );
+      onNotify('專案基本資訊已儲存並同步', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '儲存失敗', 'error');
+    }
+  };
+
+  const handleAddUnit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uName.trim()) return;
+    try {
+      await api.createUnit(
+        snapshot.project.id,
+        {
+          name: uName.trim(),
+          code: uCode.trim(),
+          contact_name: uContact.trim(),
+          color_tag: uColor,
+          notes: uNotes.trim(),
+        },
+        identity
+      );
+      setUName('');
+      setUCode('');
+      setUContact('');
+      setUNotes('');
+      await onRefresh();
+      onNotify('已新增參演單位（各場景準備燈號已自動建立）', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '新增單位失敗', 'error');
+    }
+  };
+
+  const handleDeleteUnit = async (id: number, name: string) => {
+    if (!window.confirm(`確定要刪除參演單位「${name}」嗎？`)) return;
+    try {
+      await api.deleteUnit(id);
+      await onRefresh();
+      onNotify(`已刪除單位「${name}」`, 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '刪除單位失敗', 'error');
+    }
+  };
+
+  const handleAddStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sName.trim()) return;
+    try {
+      await api.createStaff(
+        snapshot.project.id,
+        {
+          name: sName.trim(),
+          role: sRole,
+          unit_id: sUnitId ? Number(sUnitId) : null,
+          phone: sPhone.trim(),
+          radio_channel: sRadio.trim(),
+          notes: sNotes.trim(),
+        },
+        identity
+      );
+      setSName('');
+      setSPhone('');
+      setSRadio('');
+      setSNotes('');
+      await onRefresh();
+      onNotify('已新增工作人員', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '新增工作人員失敗', 'error');
+    }
+  };
+
+  const handleDeleteStaff = async (id: number, name: string) => {
+    if (!window.confirm(`確定要移除工作人員「${name}」嗎？`)) return;
+    try {
+      await api.deleteStaff(id);
+      await onRefresh();
+      onNotify(`已移除「${name}」`, 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '移除失敗', 'error');
+    }
+  };
+
+  const handleAddScene = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!scTitle.trim()) return;
+    try {
+      const created = await api.createScene(
+        snapshot.project.id,
+        {
+          title: scTitle.trim(),
+          planned_start: scStart,
+          planned_end: scEnd,
+          description: scDesc.trim(),
+        },
+        identity
+      );
+      setScTitle('');
+      setScStart('');
+      setScEnd('');
+      setScDesc('');
+      setExpandedSceneId(created.id);
+      onNotify(`已新增場景「${created.title}」`, 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '新增場景失敗', 'error');
+    }
+  };
+
+  const handleDeleteScene = async (id: number, title: string) => {
+    if (!window.confirm(`確定要刪除場景「${title}」及其底下所有檢核項目嗎？`)) return;
+    try {
+      await api.deleteScene(id);
+      onNotify(`已刪除場景「${title}」`, 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '刪除場景失敗', 'error');
+    }
+  };
+
+  const handleAddChecklist = async (e: React.FormEvent, sceneId: number) => {
+    e.preventDefault();
+    try {
+      if (batchMode) {
+        const lines = ciBatchText
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (!lines.length) return;
+        await api.batchCreateChecklistItems(
+          sceneId,
+          {
+            unit_id: ciUnitId ? Number(ciUnitId) : null,
+            titles: lines,
+            is_critical: ciCritical,
+          },
+          identity
+        );
+        setCiBatchText('');
+        onNotify(`已批次新增 ${lines.length} 條檢核項目`, 'ok');
+      } else {
+        if (!ciTitle.trim()) return;
+        await api.createChecklistItem(
+          sceneId,
+          {
+            unit_id: ciUnitId ? Number(ciUnitId) : null,
+            title: ciTitle.trim(),
+            is_critical: ciCritical,
+          },
+          identity
+        );
+        setCiTitle('');
+        onNotify('已新增檢核項目', 'ok');
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '新增檢核項目失敗', 'error');
+    }
+  };
+
+  const handleDeleteChecklist = async (itemId: number) => {
+    try {
+      await api.deleteChecklistItem(itemId);
+      onNotify('已刪除檢核項目', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '刪除失敗', 'error');
+    }
+  };
+
+  return (
+    <div>
+      <div className="sub-tabs">
+        <button
+          type="button"
+          className={`sub-tab-btn ${subTab === 'scenes' ? 'active' : ''}`}
+          onClick={() => setSubTab('scenes')}
+        >
+          <Layers size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} />
+          場景與檢核項目（{snapshot.scenes.length}）
+        </button>
+        <button
+          type="button"
+          className={`sub-tab-btn ${subTab === 'units' ? 'active' : ''}`}
+          onClick={() => setSubTab('units')}
+        >
+          <Building2 size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} />
+          參演單位（{snapshot.units.length}）
+        </button>
+        <button
+          type="button"
+          className={`sub-tab-btn ${subTab === 'staff' ? 'active' : ''}`}
+          onClick={() => setSubTab('staff')}
+        >
+          <Users size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} />
+          工作人員名冊（{snapshot.staff.length}）
+        </button>
+        <button
+          type="button"
+          className={`sub-tab-btn ${subTab === 'project' ? 'active' : ''}`}
+          onClick={() => setSubTab('project')}
+        >
+          <Settings2 size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} />
+          專案基本資訊與通關碼
+        </button>
+      </div>
+
+      {/* Sub-tab: Project Settings */}
+      {subTab === 'project' && (
+        <section className="panel">
+          <div className="panel-header">
+            <h2 className="panel-title">演習專案基本資訊</h2>
+          </div>
+          <form className="panel-body" onSubmit={handleSaveProject}>
+            <div className="form-grid">
+              <div className="field-group full">
+                <label className="field-label" htmlFor="setup-proj-name">
+                  演習專案名稱 *
+                </label>
+                <input
+                  id="setup-proj-name"
+                  className="input"
+                  value={pName}
+                  onChange={(e) => setPName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="setup-proj-start">
+                  演習開始時間
+                </label>
+                <input
+                  id="setup-proj-start"
+                  className="input"
+                  type="datetime-local"
+                  value={pStart}
+                  onChange={(e) => setPStart(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="setup-proj-end">
+                  演習結束時間
+                </label>
+                <input
+                  id="setup-proj-end"
+                  className="input"
+                  type="datetime-local"
+                  value={pEnd}
+                  onChange={(e) => setPEnd(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="setup-proj-director">
+                  演習負責人／總場控
+                </label>
+                <input
+                  id="setup-proj-director"
+                  className="input"
+                  value={pDirector}
+                  onChange={(e) => setPDirector(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="setup-proj-loc">
+                  演習地點
+                </label>
+                <input
+                  id="setup-proj-loc"
+                  className="input"
+                  value={pLocation}
+                  onChange={(e) => setPLocation(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="setup-proj-status">
+                  目前專案狀態
+                </label>
+                <select
+                  id="setup-proj-status"
+                  className="select"
+                  value={pStatus}
+                  onChange={(e) => setPStatus(e.target.value as ProjectStatus)}
+                >
+                  <option value="draft">籌備中</option>
+                  <option value="active">演習進行中</option>
+                  <option value="completed">已結束</option>
+                </select>
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="setup-proj-pin">
+                  演習通關密碼（留空代表掃碼可直接進入）
+                </label>
+                <input
+                  id="setup-proj-pin"
+                  className="input mono"
+                  placeholder="例如：2026（選填）"
+                  value={pAccessCode}
+                  onChange={(e) => setPAccessCode(e.target.value)}
+                />
+              </div>
+              <div className="field-group full">
+                <label className="field-label" htmlFor="setup-proj-desc">
+                  演習概要說明
+                </label>
+                <textarea
+                  id="setup-proj-desc"
+                  className="textarea"
+                  value={pDesc}
+                  onChange={(e) => setPDesc(e.target.value)}
+                />
+              </div>
+            </div>
+            <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" id="btn-save-project-settings" className="btn btn-primary">
+                <Save size={15} /> 儲存專案設定
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* Sub-tab: Participating Units */}
+      {subTab === 'units' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 380px) minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
+          <section className="panel">
+            <div className="panel-header">
+              <h2 className="panel-title">新增參演單位</h2>
+            </div>
+            <form className="panel-body" onSubmit={handleAddUnit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="field-group">
+                <label className="field-label" htmlFor="unit-name-input">
+                  單位／組別名稱 *
+                </label>
+                <input
+                  id="unit-name-input"
+                  className="input"
+                  placeholder="例如：緊急救護組"
+                  value={uName}
+                  onChange={(e) => setUName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-grid">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="unit-code-input">
+                    單位代碼
+                  </label>
+                  <input
+                    id="unit-code-input"
+                    className="input mono"
+                    placeholder="例如：EMS"
+                    value={uCode}
+                    onChange={(e) => setUCode(e.target.value)}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="unit-contact-input">
+                    聯絡負責人
+                  </label>
+                  <input
+                    id="unit-contact-input"
+                    className="input"
+                    placeholder="例如：張組長"
+                    value={uContact}
+                    onChange={(e) => setUContact(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="field-group">
+                <span className="field-label">代表色標</span>
+                <div className="color-swatches">
+                  {UNIT_COLOR_PRESETS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`color-swatch ${uColor === c ? 'active' : ''}`}
+                      style={{ background: c }}
+                      onClick={() => setUColor(c)}
+                      aria-label={`選擇顏色 ${c}`}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="unit-notes-input">
+                  職責說明
+                </label>
+                <input
+                  id="unit-notes-input"
+                  className="input"
+                  placeholder="簡述本組負責任務"
+                  value={uNotes}
+                  onChange={(e) => setUNotes(e.target.value)}
+                />
+              </div>
+              <button type="submit" id="btn-add-unit" className="btn btn-primary">
+                <Plus size={15} /> 加入參演單位
+              </button>
+            </form>
+          </section>
+
+          <section className="panel">
+            <div className="panel-header">
+              <h2 className="panel-title">已設定參演單位清單</h2>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>單位名稱</th>
+                    <th>代碼</th>
+                    <th>負責人</th>
+                    <th>職責說明</th>
+                    <th style={{ textAlign: 'right' }}>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snapshot.units.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="empty-state">
+                        尚未新增參演單位
+                      </td>
+                    </tr>
+                  ) : (
+                    snapshot.units.map((u) => (
+                      <tr key={u.id}>
+                        <td>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+                            <span className="unit-dot" style={{ background: u.color_tag }} />
+                            {u.name}
+                          </span>
+                        </td>
+                        <td className="mono">{u.code || '—'}</td>
+                        <td>{u.contact_name || '—'}</td>
+                        <td style={{ color: 'var(--ink-secondary)' }}>{u.notes || '—'}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            onClick={() => handleDeleteUnit(u.id, u.name)}
+                            aria-label={`刪除 ${u.name}`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Sub-tab: Staff Roster */}
+      {subTab === 'staff' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 380px) minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
+          <section className="panel">
+            <div className="panel-header">
+              <h2 className="panel-title">新增工作人員／教官</h2>
+            </div>
+            <form className="panel-body" onSubmit={handleAddStaff} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="field-group">
+                <label className="field-label" htmlFor="staff-name-input">
+                  姓名 *
+                </label>
+                <input
+                  id="staff-name-input"
+                  className="input"
+                  placeholder="例如：林教官"
+                  value={sName}
+                  onChange={(e) => setSName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-grid">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="staff-role-select">
+                    角色任務
+                  </label>
+                  <select
+                    id="staff-role-select"
+                    className="select"
+                    value={sRole}
+                    onChange={(e) => setSRole(e.target.value as StaffRole)}
+                  >
+                    <option value="chief_controller">總場控</option>
+                    <option value="instructor">場控教官</option>
+                    <option value="logistics">後勤道具組</option>
+                    <option value="participant">參演人員</option>
+                    <option value="observer">觀摩／長官</option>
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="staff-unit-select">
+                    所屬單位
+                  </label>
+                  <select
+                    id="staff-unit-select"
+                    className="select"
+                    value={sUnitId}
+                    onChange={(e) => setSUnitId(e.target.value)}
+                  >
+                    <option value="">不限單位</option>
+                    {snapshot.units.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="staff-phone-input">
+                    聯絡電話
+                  </label>
+                  <input
+                    id="staff-phone-input"
+                    className="input mono"
+                    placeholder="0912-xxx-xxx"
+                    value={sPhone}
+                    onChange={(e) => setSPhone(e.target.value)}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="staff-radio-input">
+                    無線電頻道
+                  </label>
+                  <input
+                    id="staff-radio-input"
+                    className="input mono"
+                    placeholder="例如：CH-2"
+                    value={sRadio}
+                    onChange={(e) => setSRadio(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="staff-notes-input">
+                  備註（駐點位置等）
+                </label>
+                <input
+                  id="staff-notes-input"
+                  className="input"
+                  value={sNotes}
+                  onChange={(e) => setSNotes(e.target.value)}
+                />
+              </div>
+              <button type="submit" id="btn-add-staff" className="btn btn-primary">
+                <Plus size={15} /> 加入工作人員名冊
+              </button>
+            </form>
+          </section>
+
+          <section className="panel">
+            <div className="panel-header">
+              <h2 className="panel-title">工作人員與通聯名冊</h2>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>姓名</th>
+                    <th>角色</th>
+                    <th>所屬單位</th>
+                    <th>無線電</th>
+                    <th>電話</th>
+                    <th>備註</th>
+                    <th style={{ textAlign: 'right' }}>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {snapshot.staff.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="empty-state">
+                        尚未建立工作人員名冊
+                      </td>
+                    </tr>
+                  ) : (
+                    snapshot.staff.map((m) => (
+                      <tr key={m.id}>
+                        <td style={{ fontWeight: 700 }}>{m.name}</td>
+                        <td>
+                          <span className="badge badge-brand">
+                            {ROLE_LABELS[m.role] || m.role}
+                          </span>
+                        </td>
+                        <td>{m.unit_id ? unitMap.get(m.unit_id)?.name || '—' : '全體'}</td>
+                        <td className="mono">{m.radio_channel || '—'}</td>
+                        <td className="mono">{m.phone || '—'}</td>
+                        <td style={{ color: 'var(--ink-secondary)' }}>{m.notes || '—'}</td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            onClick={() => handleDeleteStaff(m.id, m.name)}
+                            aria-label={`刪除 ${m.name}`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Sub-tab: Scenes & Checklists */}
+      {subTab === 'scenes' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* Add New Scene Panel */}
+          <section className="panel">
+            <div className="panel-header">
+              <h2 className="panel-title">新增演習場景</h2>
+            </div>
+            <form className="panel-body" onSubmit={handleAddScene}>
+              <div className="form-grid">
+                <div className="field-group full">
+                  <label className="field-label" htmlFor="scene-title-input">
+                    場景名稱 *
+                  </label>
+                  <input
+                    id="scene-title-input"
+                    className="input"
+                    placeholder="例如：情境五：二次災害應變與媒體聯防"
+                    value={scTitle}
+                    onChange={(e) => setScTitle(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="scene-start-input">
+                    預計開始時間
+                  </label>
+                  <input
+                    id="scene-start-input"
+                    className="input"
+                    type="datetime-local"
+                    value={scStart}
+                    onChange={(e) => setScStart(e.target.value)}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="scene-end-input">
+                    預計結束時間
+                  </label>
+                  <input
+                    id="scene-end-input"
+                    className="input"
+                    type="datetime-local"
+                    value={scEnd}
+                    onChange={(e) => setScEnd(e.target.value)}
+                  />
+                </div>
+                <div className="field-group full">
+                  <label className="field-label" htmlFor="scene-desc-input">
+                    場景說明／演練重點
+                  </label>
+                  <input
+                    id="scene-desc-input"
+                    className="input"
+                    placeholder="簡述此場景演練目標與應變內容"
+                    value={scDesc}
+                    onChange={(e) => setScDesc(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" id="btn-add-scene" className="btn btn-primary">
+                  <Plus size={15} /> 建立新場景
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Existing Scenes & Checklist Editor */}
+          {snapshot.scenes.map((sc) => {
+            const isOpen = expandedSceneId === sc.id;
+            return (
+              <section key={sc.id} className="panel">
+                <div
+                  className="panel-header"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => setExpandedSceneId(isOpen ? null : sc.id)}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span className="badge badge-brand mono">#{sc.sort_order}</span>
+                      <h3 className="panel-title">{sc.title}</h3>
+                      <span className="badge badge-neutral">
+                        {sc.checklist_items.length} 條檢核項目
+                      </span>
+                    </div>
+                    <div className="mono" style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 3 }}>
+                      預計時間：{formatPlannedRange(sc.planned_start, sc.planned_end)}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedSceneId(isOpen ? null : sc.id);
+                      }}
+                    >
+                      <ClipboardList size={14} /> {isOpen ? '收合檢核編輯' : '管理檢核項目'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteScene(sc.id, sc.title);
+                      }}
+                      aria-label={`刪除場景 ${sc.title}`}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+
+                {isOpen && (
+                  <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    {/* Add checklist item form */}
+                    <form
+                      onSubmit={(e) => handleAddChecklist(e, sc.id)}
+                      style={{
+                        background: 'var(--bg-canvas)',
+                        padding: 14,
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--border-subtle)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                        <strong style={{ fontSize: 13.5 }}>新增檢核項目至此場景</strong>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setBatchMode(!batchMode)}
+                        >
+                          <ListPlus size={14} />{' '}
+                          {batchMode ? '切換回單筆新增' : '多行批次貼上模式'}
+                        </button>
+                      </div>
+
+                      {batchMode ? (
+                        <textarea
+                          className="textarea"
+                          placeholder="每行輸入一條檢核項目，一次按新增即可全部建立..."
+                          value={ciBatchText}
+                          onChange={(e) => setCiBatchText(e.target.value)}
+                        />
+                      ) : (
+                        <input
+                          className="input"
+                          placeholder="輸入檢核項目內容（例如：確認指揮官已進駐前進指揮所）"
+                          value={ciTitle}
+                          onChange={(e) => setCiTitle(e.target.value)}
+                        />
+                      )}
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                        <select
+                          className="select"
+                          style={{ width: 'auto', minWidth: 180 }}
+                          value={ciUnitId}
+                          onChange={(e) => setCiUnitId(e.target.value)}
+                        >
+                          <option value="">負責單位：全體／不限</option>
+                          {snapshot.units.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              負責單位：{u.name}
+                            </option>
+                          ))}
+                        </select>
+
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, fontWeight: 600 }}>
+                          <input
+                            type="checkbox"
+                            checked={ciCritical}
+                            onChange={(e) => setCiCritical(e.target.checked)}
+                          />
+                          標記為關鍵項目
+                        </label>
+
+                        <button type="submit" className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }}>
+                          <Plus size={14} /> {batchMode ? '批次新增' : '加入項目'}
+                        </button>
+                      </div>
+                    </form>
+
+                    {/* Existing items */}
+                    {sc.checklist_items.length === 0 ? (
+                      <div className="empty-state" style={{ padding: 20 }}>
+                        此場景尚無檢核項目，請由上方表單新增。
+                      </div>
+                    ) : (
+                      <div className="table-wrap">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>順序</th>
+                              <th>檢核項目內容</th>
+                              <th>負責單位</th>
+                              <th>關鍵</th>
+                              <th style={{ textAlign: 'right' }}>刪除</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sc.checklist_items.map((item, idx) => (
+                              <tr key={item.id}>
+                                <td className="mono">{idx + 1}</td>
+                                <td style={{ fontWeight: 600 }}>{item.title}</td>
+                                <td>
+                                  {item.unit_id
+                                    ? unitMap.get(item.unit_id)?.name || '—'
+                                    : '全體／共同'}
+                                </td>
+                                <td>
+                                  {item.is_critical ? (
+                                    <span className="badge badge-danger">關鍵</span>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-icon"
+                                    onClick={() => handleDeleteChecklist(item.id)}
+                                    aria-label={`刪除檢核項目 ${item.title}`}
+                                  >
+                                    <Trash2 size={15} />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

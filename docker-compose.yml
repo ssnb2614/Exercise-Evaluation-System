@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - SEED_DEMO_DATA=true
+      - CORS_ORIGINS=*
+    volumes:
+      - exercise_data:/app/backend/data
+    restart: unless-stopped
+
+volumes:
+  exercise_data:
