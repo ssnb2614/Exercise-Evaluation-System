@@ -226,6 +226,25 @@ export const api = {
     );
   },
 
+  reorderUnits: async (projectId: number, orderedIds: number[], actor?: ActorIdentity) => {
+    if (isFirebaseMode()) {
+      await firebaseApi.reorderUnits(projectId, orderedIds);
+      return;
+    }
+    await Promise.all(
+      orderedIds.map((id, idx) =>
+        request<ParticipatingUnit>(`/api/units/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            sort_order: idx + 1,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        })
+      )
+    );
+  },
+
   deleteUnit: (unitId: number) =>
     isFirebaseMode()
       ? firebaseApi.deleteUnit(activeProjectIdContext, unitId)
@@ -406,6 +425,25 @@ export const api = {
     );
   },
 
+  reorderScenes: async (projectId: number, orderedIds: number[], actor?: ActorIdentity) => {
+    if (isFirebaseMode()) {
+      await firebaseApi.reorderScenes(projectId, orderedIds);
+      return;
+    }
+    await Promise.all(
+      orderedIds.map((id, idx) =>
+        request<SceneItem>(`/api/scenes/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            sort_order: idx + 1,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        })
+      )
+    );
+  },
+
   changeSceneStatus: (sceneId: number, status: SceneStatus, actor?: ActorIdentity) =>
     isFirebaseMode()
       ? firebaseApi
@@ -529,6 +567,29 @@ export const api = {
             title: item.title,
             unit_id: item.unit_id,
             is_critical: item.is_critical,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        })
+      )
+    );
+  },
+
+  reorderChecklistItems: async (
+    projectId: number,
+    orderedIds: number[],
+    actor?: ActorIdentity
+  ) => {
+    if (isFirebaseMode()) {
+      await firebaseApi.reorderChecklistItems(projectId, orderedIds);
+      return;
+    }
+    await Promise.all(
+      orderedIds.map((id, idx) =>
+        request<ChecklistItem>(`/api/checklists/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            sort_order: idx + 1,
             actor_name: actor?.actor_name || '總場控',
             actor_role: actor?.actor_role || 'chief_controller',
           }),

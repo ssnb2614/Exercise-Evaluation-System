@@ -833,6 +833,17 @@ export const firebaseApi = {
     );
   },
 
+  async reorderUnits(projectId: number, orderedIds: number[]): Promise<void> {
+    const db = requireDb();
+    const batch = writeBatch(db);
+    orderedIds.forEach((id, idx) => {
+      batch.update(doc(subCol(db, projectId, 'units'), String(id)), {
+        sort_order: idx + 1,
+      });
+    });
+    await batch.commit();
+  },
+
   async deleteUnit(projectId: number, unitId: number): Promise<void> {
     const db = requireDb();
     await deleteDoc(doc(subCol(db, projectId, 'units'), String(unitId)));
@@ -1065,6 +1076,17 @@ export const firebaseApi = {
     );
   },
 
+  async reorderScenes(projectId: number, orderedIds: number[]): Promise<void> {
+    const db = requireDb();
+    const batch = writeBatch(db);
+    orderedIds.forEach((id, idx) => {
+      batch.update(doc(subCol(db, projectId, 'scenes'), String(id)), {
+        sort_order: idx + 1,
+      });
+    });
+    await batch.commit();
+  },
+
   async changeSceneStatus(
     projectId: number,
     sceneId: number,
@@ -1285,6 +1307,17 @@ export const firebaseApi = {
       'checklist.batch_updated',
       `批次更新 ${items.length} 條檢核項目`
     );
+  },
+
+  async reorderChecklistItems(projectId: number, orderedIds: number[]): Promise<void> {
+    const db = requireDb();
+    const batch = writeBatch(db);
+    orderedIds.forEach((id, idx) => {
+      batch.update(doc(subCol(db, projectId, 'checklists'), String(id)), {
+        sort_order: idx + 1,
+      });
+    });
+    await batch.commit();
   },
 
   async deleteChecklistItem(projectId: number, itemId: number): Promise<void> {

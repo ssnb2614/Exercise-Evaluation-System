@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   ClipboardList,
+  GripVertical,
   Layers,
   ListPlus,
   Pencil,
@@ -215,6 +216,95 @@ export function SetupView({
 
   const toggleControllerId = (list: number[], id: number): number[] =>
     list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+
+  const [dragItem, setDragItem] = useState<{
+    kind: 'unit' | 'scene' | 'checklist';
+    id: number;
+    sceneId?: number;
+  } | null>(null);
+  const [dragOverId, setDragOverId] = useState<number | null>(null);
+
+  const reorderIds = (ids: number[], fromId: number, toId: number): number[] => {
+    const fromIdx = ids.indexOf(fromId);
+    const toIdx = ids.indexOf(toId);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return ids;
+    const next = [...ids];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    return next;
+  };
+
+  const handleDropUnit = async (targetId: number) => {
+    if (!dragItem || dragItem.kind !== 'unit' || dragItem.id === targetId || readOnly) {
+      setDragItem(null);
+      setDragOverId(null);
+      return;
+    }
+    const ordered = reorderIds(
+      snapshot.units.map((u) => u.id),
+      dragItem.id,
+      targetId
+    );
+    setDragItem(null);
+    setDragOverId(null);
+    try {
+      await api.reorderUnits(snapshot.project.id, ordered, identity);
+      await onRefresh();
+      onNotify('已更新演習編組順序', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '排序更新失敗', 'error');
+    }
+  };
+
+  const handleDropScene = async (targetId: number) => {
+    if (!dragItem || dragItem.kind !== 'scene' || dragItem.id === targetId || readOnly) {
+      setDragItem(null);
+      setDragOverId(null);
+      return;
+    }
+    const ordered = reorderIds(
+      snapshot.scenes.map((s) => s.id),
+      dragItem.id,
+      targetId
+    );
+    setDragItem(null);
+    setDragOverId(null);
+    try {
+      await api.reorderScenes(snapshot.project.id, ordered, identity);
+      await onRefresh();
+      onNotify('已更新場景順序', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '排序更新失敗', 'error');
+    }
+  };
+
+  const handleDropChecklist = async (sceneId: number, items: ChecklistItem[], targetId: number) => {
+    if (
+      !dragItem ||
+      dragItem.kind !== 'checklist' ||
+      dragItem.sceneId !== sceneId ||
+      dragItem.id === targetId ||
+      readOnly
+    ) {
+      setDragItem(null);
+      setDragOverId(null);
+      return;
+    }
+    const ordered = reorderIds(
+      items.map((i) => i.id),
+      dragItem.id,
+      targetId
+    );
+    setDragItem(null);
+    setDragOverId(null);
+    try {
+      await api.reorderChecklistItems(snapshot.project.id, ordered, identity);
+      await onRefresh();
+      onNotify('已更新檢核項目順序', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '排序更新失敗', 'error');
+    }
+  };
 
   const handleAddUnit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1267,19 +1357,49 @@ export function SetupView({
                           : gt === 'red'
                           ? 'badge badge-danger'
                           : 'badge badge-brand';
+                      const isOver = dragItem?.kind === 'unit' && dragOverId === u.id && dragItem.id !== u.id;
                       return (
                         <tr
                           key={u.id}
-                          style={{ cursor: readOnly ? 'default' : 'pointer' }}
+                          draggable={!readOnly}
+                          onDragStart={() => setDragItem({ kind: 'unit', id: u.id })}
+                          onDragOver={(e) => {
+                            if (dragItem?.kind === 'unit') {
+                              e.preventDefault();
+                              setDragOverId(u.id);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            void handleDropUnit(u.id);
+                          }}
+                          onDragEnd={() => {
+                            setDragItem(null);
+                            setDragOverId(null);
+                          }}
+                          style={{
+                            cursor: readOnly ? 'default' : 'pointer',
+                            boxShadow: isOver ? 'inset 0 2px 0 var(--brand)' : undefined,
+                            background: isOver ? 'var(--brand-soft)' : undefined,
+                          }}
                           onClick={() => !readOnly && openEditUnit(u)}
                         >
                           <td style={{ whiteSpace: 'nowrap' }}>
-                            <span className={groupBadgeClass}>
-                              {gt === 'white'
-                                ? isCtrl
-                                  ? 'White（場控組）'
-                                  : 'White（場景組）'
-                                : UNIT_GROUP_SHORT[gt]}
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                              {!readOnly && (
+                                <GripVertical
+                                  size={14}
+                                  style={{ color: 'var(--ink-muted)', cursor: 'grab' }}
+                                  aria-label="拖曳調整順序"
+                                />
+                              )}
+                              <span className={groupBadgeClass}>
+                                {gt === 'white'
+                                  ? isCtrl
+                                    ? 'White（場控組）'
+                                    : 'White（場景組）'
+                                  : UNIT_GROUP_SHORT[gt]}
+                              </span>
                             </span>
                           </td>
                           <td>
@@ -2258,15 +2378,48 @@ export function SetupView({
                       (u) => !isControlGroupUnit(u) && sc.participating_unit_ids!.includes(u.id)
                     )
                   : snapshot.units.filter((u) => !isControlGroupUnit(u));
+              const isSceneOver =
+                dragItem?.kind === 'scene' && dragOverId === sc.id && dragItem.id !== sc.id;
               return (
-                <section key={sc.id} className="panel">
+                <section
+                  key={sc.id}
+                  className="panel"
+                  onDragOver={(e) => {
+                    if (dragItem?.kind === 'scene') {
+                      e.preventDefault();
+                      setDragOverId(sc.id);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    if (dragItem?.kind === 'scene') {
+                      e.preventDefault();
+                      void handleDropScene(sc.id);
+                    }
+                  }}
+                  style={{
+                    borderTop: isSceneOver ? '3px solid var(--brand)' : undefined,
+                  }}
+                >
                   <div
                     className="panel-header"
+                    draggable={!readOnly}
+                    onDragStart={() => setDragItem({ kind: 'scene', id: sc.id })}
+                    onDragEnd={() => {
+                      setDragItem(null);
+                      setDragOverId(null);
+                    }}
                     style={{ cursor: 'pointer' }}
                     onClick={() => setExpandedSceneId(isOpen ? null : sc.id)}
                   >
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        {!readOnly && (
+                          <GripVertical
+                            size={16}
+                            style={{ color: 'var(--ink-muted)', cursor: 'grab' }}
+                            aria-label="拖曳調整場景順序"
+                          />
+                        )}
                         <span className="badge badge-brand mono">#{sc.sort_order}</span>
                         <h3 className="panel-title">{sc.title}</h3>
                         <span className="badge badge-neutral">
@@ -2550,13 +2703,52 @@ export function SetupView({
                                       </td>
                                     </tr>
                                   ))
-                                : sc.checklist_items.map((item, idx) => (
-                                    <tr
-                                      key={item.id}
-                                      style={{ cursor: readOnly ? 'default' : 'pointer' }}
-                                      onClick={() => openEditChecklistItem(item)}
-                                    >
-                                      <td className="mono">{idx + 1}</td>
+                                : sc.checklist_items.map((item, idx) => {
+                                    const isItemOver =
+                                      dragItem?.kind === 'checklist' &&
+                                      dragItem.sceneId === sc.id &&
+                                      dragOverId === item.id &&
+                                      dragItem.id !== item.id;
+                                    return (
+                                      <tr
+                                        key={item.id}
+                                        draggable={!readOnly}
+                                        onDragStart={() =>
+                                          setDragItem({ kind: 'checklist', sceneId: sc.id, id: item.id })
+                                        }
+                                        onDragOver={(e) => {
+                                          if (dragItem?.kind === 'checklist' && dragItem.sceneId === sc.id) {
+                                            e.preventDefault();
+                                            setDragOverId(item.id);
+                                          }
+                                        }}
+                                        onDrop={(e) => {
+                                          e.preventDefault();
+                                          void handleDropChecklist(sc.id, sc.checklist_items, item.id);
+                                        }}
+                                        onDragEnd={() => {
+                                          setDragItem(null);
+                                          setDragOverId(null);
+                                        }}
+                                        style={{
+                                          cursor: readOnly ? 'default' : 'pointer',
+                                          boxShadow: isItemOver ? 'inset 0 2px 0 var(--brand)' : undefined,
+                                          background: isItemOver ? 'var(--brand-soft)' : undefined,
+                                        }}
+                                        onClick={() => openEditChecklistItem(item)}
+                                      >
+                                        <td className="mono" style={{ whiteSpace: 'nowrap' }}>
+                                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                            {!readOnly && (
+                                              <GripVertical
+                                                size={14}
+                                                style={{ color: 'var(--ink-muted)', cursor: 'grab' }}
+                                                aria-label="拖曳調整順序"
+                                              />
+                                            )}
+                                            {idx + 1}
+                                          </span>
+                                        </td>
                                       <td style={{ fontWeight: 600 }}>{item.title}</td>
                                       <td>
                                         {item.unit_id
@@ -2596,7 +2788,8 @@ export function SetupView({
                                         </td>
                                       )}
                                     </tr>
-                                  ))}
+                                    );
+                                  })}
                             </tbody>
                           </table>
                         </div>
