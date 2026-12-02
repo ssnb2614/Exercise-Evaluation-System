@@ -18,6 +18,7 @@ import {
   UNIT_COLOR_PRESETS,
   formatPlannedRange,
   type ActorIdentity,
+  type ParticipatingUnit,
   type ProjectSnapshot,
   type ProjectStatus,
   type StaffMember,
@@ -63,6 +64,22 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
   const [uContact, setUContact] = useState('');
   const [uColor, setUColor] = useState(UNIT_COLOR_PRESETS[0]);
   const [uNotes, setUNotes] = useState('');
+  const [editingUnit, setEditingUnit] = useState<{
+    id: number;
+    name: string;
+    code: string;
+    contact_name: string;
+    color_tag: string;
+    notes: string;
+  } | null>(null);
+  const [batchUnits, setBatchUnits] = useState<Array<{
+    id: number;
+    name: string;
+    code: string;
+    contact_name: string;
+    color_tag: string;
+    notes: string;
+  }> | null>(null);
 
   // Staff form
   const [sName, setSName] = useState('');
@@ -149,6 +166,69 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
       onNotify('已新增參演單位（各場景準備燈號已自動建立）', 'ok');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '新增單位失敗', 'error');
+    }
+  };
+
+  const openEditUnit = (u: ParticipatingUnit) => {
+    setEditingUnit({
+      id: u.id,
+      name: u.name,
+      code: u.code,
+      contact_name: u.contact_name,
+      color_tag: u.color_tag,
+      notes: u.notes,
+    });
+  };
+
+  const handleUpdateUnit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUnit || !editingUnit.name.trim()) return;
+    try {
+      await api.updateUnit(
+        editingUnit.id,
+        {
+          name: editingUnit.name.trim(),
+          code: editingUnit.code.trim(),
+          contact_name: editingUnit.contact_name.trim(),
+          color_tag: editingUnit.color_tag,
+          notes: editingUnit.notes.trim(),
+        },
+        identity
+      );
+      setEditingUnit(null);
+      await onRefresh();
+      onNotify('已更新參演單位資料', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '更新單位失敗', 'error');
+    }
+  };
+
+  const startBatchEditUnits = () => {
+    setBatchUnits(
+      snapshot.units.map((u) => ({
+        id: u.id,
+        name: u.name,
+        code: u.code,
+        contact_name: u.contact_name,
+        color_tag: u.color_tag,
+        notes: u.notes,
+      }))
+    );
+  };
+
+  const handleSaveBatchUnits = async () => {
+    if (!batchUnits) return;
+    if (batchUnits.some((u) => !u.name.trim())) {
+      onNotify('單位名稱不可空白', 'error');
+      return;
+    }
+    try {
+      await api.batchUpdateUnits(snapshot.project.id, batchUnits, identity);
+      setBatchUnits(null);
+      await onRefresh();
+      onNotify(`已批次更新 ${batchUnits.length} 個參演單位`, 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '批次更新失敗', 'error');
     }
   };
 
@@ -553,7 +633,46 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
 
           <section className="panel">
             <div className="panel-header">
-              <h2 className="panel-title">已設定參演單位清單</h2>
+              <div>
+                <h2 className="panel-title">已設定參演單位清單</h2>
+                {!batchUnits && (
+                  <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                    點擊任一列即可單筆修改，或點右側「批次編輯」一次修改全部
+                  </span>
+                )}
+              </div>
+              {snapshot.units.length > 0 && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {batchUnits ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setBatchUnits(null)}
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-save-batch-units"
+                        className="btn btn-primary btn-sm"
+                        onClick={handleSaveBatchUnits}
+                      >
+                        <Save size={14} /> 全部儲存變更
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      id="btn-batch-edit-units"
+                      className="btn btn-secondary btn-sm"
+                      onClick={startBatchEditUnits}
+                    >
+                      <Pencil size={14} /> 批次編輯
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="table-wrap">
               <table className="data-table">
@@ -563,7 +682,7 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
                     <th>代碼</th>
                     <th>負責人</th>
                     <th>職責說明</th>
-                    <th style={{ textAlign: 'right' }}>操作</th>
+                    <th style={{ textAlign: 'right' }}>{batchUnits ? '色標' : '操作'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -573,9 +692,88 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
                         尚未新增參演單位
                       </td>
                     </tr>
+                  ) : batchUnits ? (
+                    batchUnits.map((u, idx) => (
+                      <tr key={u.id}>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ minWidth: 130 }}
+                            value={u.name}
+                            onChange={(e) => {
+                              const next = [...batchUnits];
+                              next[idx] = { ...next[idx], name: e.target.value };
+                              setBatchUnits(next);
+                            }}
+                            aria-label="單位名稱"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input mono"
+                            style={{ width: 88 }}
+                            value={u.code}
+                            onChange={(e) => {
+                              const next = [...batchUnits];
+                              next[idx] = { ...next[idx], code: e.target.value };
+                              setBatchUnits(next);
+                            }}
+                            aria-label="單位代碼"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ width: 110 }}
+                            value={u.contact_name}
+                            onChange={(e) => {
+                              const next = [...batchUnits];
+                              next[idx] = { ...next[idx], contact_name: e.target.value };
+                              setBatchUnits(next);
+                            }}
+                            aria-label="聯絡負責人"
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ minWidth: 160 }}
+                            value={u.notes}
+                            onChange={(e) => {
+                              const next = [...batchUnits];
+                              next[idx] = { ...next[idx], notes: e.target.value };
+                              setBatchUnits(next);
+                            }}
+                            aria-label="職責說明"
+                          />
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div className="color-swatches" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                            {UNIT_COLOR_PRESETS.slice(0, 5).map((c) => (
+                              <button
+                                key={c}
+                                type="button"
+                                className={`color-swatch ${u.color_tag === c ? 'active' : ''}`}
+                                style={{ background: c, width: 20, height: 20 }}
+                                onClick={() => {
+                                  const next = [...batchUnits];
+                                  next[idx] = { ...next[idx], color_tag: c };
+                                  setBatchUnits(next);
+                                }}
+                                aria-label={`選擇顏色 ${c}`}
+                              />
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
                   ) : (
                     snapshot.units.map((u) => (
-                      <tr key={u.id}>
+                      <tr
+                        key={u.id}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => openEditUnit(u)}
+                      >
                         <td>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
                             <span className="unit-dot" style={{ background: u.color_tag }} />
@@ -585,12 +783,25 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
                         <td className="mono">{u.code || '—'}</td>
                         <td>{u.contact_name || '—'}</td>
                         <td style={{ color: 'var(--ink-secondary)' }}>{u.notes || '—'}</td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td
+                          style={{ textAlign: 'right', whiteSpace: 'nowrap' }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            onClick={() => openEditUnit(u)}
+                            aria-label={`編輯 ${u.name}`}
+                            title="編輯"
+                          >
+                            <Pencil size={15} />
+                          </button>
                           <button
                             type="button"
                             className="btn btn-ghost btn-icon"
                             onClick={() => handleDeleteUnit(u.id, u.name)}
                             aria-label={`刪除 ${u.name}`}
+                            title="刪除"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -602,6 +813,114 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
               </table>
             </div>
           </section>
+
+          {editingUnit && (
+            <div className="modal-backdrop" role="dialog" aria-modal="true">
+              <div className="modal-card" style={{ maxWidth: 480 }}>
+                <div className="modal-header">
+                  <h3>編輯參演單位 — {editingUnit.name}</h3>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon"
+                    onClick={() => setEditingUnit(null)}
+                    aria-label="關閉"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <form onSubmit={handleUpdateUnit}>
+                  <div className="modal-body form-grid">
+                    <div className="field-group full">
+                      <label className="field-label" htmlFor="edit-unit-name">
+                        單位／組別名稱 *
+                      </label>
+                      <input
+                        id="edit-unit-name"
+                        className="input"
+                        value={editingUnit.name}
+                        onChange={(e) =>
+                          setEditingUnit({ ...editingUnit, name: e.target.value })
+                        }
+                        required
+                        autoFocus
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-unit-code">
+                        單位代碼
+                      </label>
+                      <input
+                        id="edit-unit-code"
+                        className="input mono"
+                        value={editingUnit.code}
+                        onChange={(e) =>
+                          setEditingUnit({ ...editingUnit, code: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-unit-contact">
+                        聯絡負責人
+                      </label>
+                      <input
+                        id="edit-unit-contact"
+                        className="input"
+                        value={editingUnit.contact_name}
+                        onChange={(e) =>
+                          setEditingUnit({
+                            ...editingUnit,
+                            contact_name: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field-group full">
+                      <span className="field-label">代表色標</span>
+                      <div className="color-swatches">
+                        {UNIT_COLOR_PRESETS.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            className={`color-swatch ${editingUnit.color_tag === c ? 'active' : ''}`}
+                            style={{ background: c }}
+                            onClick={() =>
+                              setEditingUnit({ ...editingUnit, color_tag: c })
+                            }
+                            aria-label={`選擇顏色 ${c}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="field-group full">
+                      <label className="field-label" htmlFor="edit-unit-notes">
+                        職責說明
+                      </label>
+                      <input
+                        id="edit-unit-notes"
+                        className="input"
+                        value={editingUnit.notes}
+                        onChange={(e) =>
+                          setEditingUnit({ ...editingUnit, notes: e.target.value })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="modal-footer">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setEditingUnit(null)}
+                    >
+                      取消
+                    </button>
+                    <button type="submit" id="btn-save-edit-unit" className="btn btn-primary">
+                      儲存修改
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

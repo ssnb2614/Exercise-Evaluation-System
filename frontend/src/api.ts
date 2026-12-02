@@ -145,6 +145,64 @@ export const api = {
           }),
         }),
 
+  updateUnit: (
+    unitId: number,
+    body: Partial<{
+      name: string;
+      code: string;
+      contact_name: string;
+      color_tag: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ) =>
+    isFirebaseMode()
+      ? firebaseApi
+          .updateUnit(activeProjectIdContext, unitId, body, actor)
+          .then(() => ({} as ParticipatingUnit))
+      : request<ParticipatingUnit>(`/api/units/${unitId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            ...body,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        }),
+
+  batchUpdateUnits: async (
+    projectId: number,
+    items: Array<{
+      id: number;
+      name: string;
+      code: string;
+      contact_name: string;
+      color_tag: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ) => {
+    if (isFirebaseMode()) {
+      await firebaseApi.batchUpdateUnits(projectId, items, actor);
+      return;
+    }
+    await Promise.all(
+      items.map((item) =>
+        request<ParticipatingUnit>(`/api/units/${item.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: item.name,
+            code: item.code,
+            contact_name: item.contact_name,
+            color_tag: item.color_tag,
+            notes: item.notes,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        })
+      )
+    );
+  },
+
   deleteUnit: (unitId: number) =>
     isFirebaseMode()
       ? firebaseApi.deleteUnit(activeProjectIdContext, unitId)

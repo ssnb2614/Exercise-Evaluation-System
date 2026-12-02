@@ -700,6 +700,70 @@ export const firebaseApi = {
     await logActivity(db, projectId, actor, 'unit.created', `新增參演單位「${unit.name}」`);
   },
 
+  async updateUnit(
+    projectId: number,
+    unitId: number,
+    body: Partial<{
+      name: string;
+      code: string;
+      contact_name: string;
+      color_tag: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ): Promise<void> {
+    const db = requireDb();
+    const ref = doc(subCol(db, projectId, 'units'), String(unitId));
+    const updates: Record<string, unknown> = {};
+    if (body.name !== undefined) updates.name = body.name.trim();
+    if (body.code !== undefined) updates.code = body.code.trim().toUpperCase();
+    if (body.contact_name !== undefined) updates.contact_name = body.contact_name.trim();
+    if (body.color_tag !== undefined) updates.color_tag = body.color_tag.trim() || '#1e40af';
+    if (body.notes !== undefined) updates.notes = body.notes.trim();
+    await updateDoc(ref, updates);
+    await logActivity(
+      db,
+      projectId,
+      actor,
+      'unit.updated',
+      `更新參演單位「${body.name?.trim() || unitId}」`
+    );
+  },
+
+  async batchUpdateUnits(
+    projectId: number,
+    items: Array<{
+      id: number;
+      name: string;
+      code: string;
+      contact_name: string;
+      color_tag: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ): Promise<void> {
+    const db = requireDb();
+    const batch = writeBatch(db);
+    for (const item of items) {
+      const ref = doc(subCol(db, projectId, 'units'), String(item.id));
+      batch.update(ref, {
+        name: item.name.trim(),
+        code: item.code.trim().toUpperCase(),
+        contact_name: item.contact_name.trim(),
+        color_tag: item.color_tag.trim() || '#1e40af',
+        notes: item.notes.trim(),
+      });
+    }
+    await batch.commit();
+    await logActivity(
+      db,
+      projectId,
+      actor,
+      'unit.batch_updated',
+      `批次更新 ${items.length} 個參演單位`
+    );
+  },
+
   async deleteUnit(projectId: number, unitId: number): Promise<void> {
     const db = requireDb();
     await deleteDoc(doc(subCol(db, projectId, 'units'), String(unitId)));
