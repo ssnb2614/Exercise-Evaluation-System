@@ -35,6 +35,7 @@ interface CommandCenterViewProps {
   snapshot: ProjectSnapshot;
   identity: ActorIdentity;
   flashKeys: Set<string>;
+  readOnly?: boolean;
   onNotify: (msg: string, tone?: 'ok' | 'error' | 'info') => void;
   onGoToProps: () => void;
 }
@@ -43,6 +44,7 @@ export function CommandCenterView({
   snapshot,
   identity,
   flashKeys,
+  readOnly = false,
   onNotify,
   onGoToProps,
 }: CommandCenterViewProps) {
@@ -151,6 +153,10 @@ export function CommandCenterView({
   };
 
   const handleQuickToggleChecklist = async (item: ChecklistItem) => {
+    if (readOnly) {
+      onNotify('訪客唯讀模式無法勾選或修改', 'info');
+      return;
+    }
     const nextStatus: ChecklistStatus = item.status === 'completed' ? 'pending' : 'completed';
     try {
       await api.updateChecklistItem(item.id, { status: nextStatus }, identity);
@@ -403,37 +409,39 @@ export function CommandCenterView({
                         ` ｜ 實際結束：${formatClockTime(currentScene.actual_end)}`}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {currentScene.status !== 'in_progress' && (
-                      <button
-                        type="button"
-                        id="btn-scene-start"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => handleSceneStatus(currentScene.id, 'in_progress')}
-                      >
-                        <Play size={14} /> 啟動此場景
-                      </button>
-                    )}
-                    {currentScene.status === 'in_progress' && (
-                      <button
-                        type="button"
-                        id="btn-scene-complete"
-                        className="btn btn-ok btn-sm"
-                        onClick={() => handleSceneStatus(currentScene.id, 'completed')}
-                      >
-                        <Square size={14} /> 結束場景
-                      </button>
-                    )}
-                    {currentScene.status !== 'pending' && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => handleSceneStatus(currentScene.id, 'pending')}
-                      >
-                        <RotateCcw size={14} /> 重設待命
-                      </button>
-                    )}
-                  </div>
+                  {!readOnly && (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {currentScene.status !== 'in_progress' && (
+                        <button
+                          type="button"
+                          id="btn-scene-start"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => handleSceneStatus(currentScene.id, 'in_progress')}
+                        >
+                          <Play size={14} /> 啟動此場景
+                        </button>
+                      )}
+                      {currentScene.status === 'in_progress' && (
+                        <button
+                          type="button"
+                          id="btn-scene-complete"
+                          className="btn btn-ok btn-sm"
+                          onClick={() => handleSceneStatus(currentScene.id, 'completed')}
+                        >
+                          <Square size={14} /> 結束場景
+                        </button>
+                      )}
+                      {currentScene.status !== 'pending' && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleSceneStatus(currentScene.id, 'pending')}
+                        >
+                          <RotateCcw size={14} /> 重設待命
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 {currentScene.description && (
                   <div
@@ -470,15 +478,19 @@ export function CommandCenterView({
                             type="button"
                             id={`readiness-card-${currentScene.id}-${unit.id}`}
                             className={`readiness-card status-${status} ${isFlash ? 'live-flash' : ''}`}
-                            onClick={() =>
+                            onClick={() => {
+                              if (readOnly) {
+                                onNotify('訪客唯讀模式僅可檢視各組準備狀態', 'info');
+                                return;
+                              }
                               setEditingReadiness({
                                 sceneId: currentScene.id,
                                 unitId: unit.id,
                                 unitName: unit.name,
                                 status,
                                 note: rec?.note || '',
-                              })
-                            }
+                              });
+                            }}
                           >
                             <div className="readiness-head">
                               <span className="readiness-unit">
@@ -643,21 +655,23 @@ export function CommandCenterView({
                               )}
                             </div>
 
-                            <div className="checklist-actions">
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                onClick={() =>
-                                  setEditingChecklist({
-                                    item,
-                                    status: item.status,
-                                    note: item.note,
-                                  })
-                                }
-                              >
-                                <MessageSquare size={14} /> 狀態／備註
-                              </button>
-                            </div>
+                            {!readOnly && (
+                              <div className="checklist-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() =>
+                                    setEditingChecklist({
+                                      item,
+                                      status: item.status,
+                                      note: item.note,
+                                    })
+                                  }
+                                >
+                                  <MessageSquare size={14} /> 狀態／備註
+                                </button>
+                              </div>
+                            )}
                           </div>
                         );
                       })}

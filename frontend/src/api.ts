@@ -70,6 +70,7 @@ export const api = {
     director: string;
     status?: ProjectStatus;
     access_code?: string;
+    visitor_access_code?: string;
     description?: string;
   }) =>
     isFirebaseMode()
@@ -82,10 +83,13 @@ export const api = {
   verifyAccessCode: (projectId: number, accessCode: string) =>
     isFirebaseMode()
       ? firebaseApi.verifyAccessCode(projectId, accessCode)
-      : request<{ verified: boolean }>(`/api/projects/${projectId}/verify-code`, {
-          method: 'POST',
-          body: JSON.stringify({ access_code: accessCode }),
-        }),
+      : request<{ verified: boolean; access_mode?: 'editor' | 'visitor' }>(
+          `/api/projects/${projectId}/verify-code`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ access_code: accessCode }),
+          }
+        ),
 
   updateProject: (
     projectId: number,
@@ -97,6 +101,7 @@ export const api = {
       director: string;
       status: ProjectStatus;
       access_code: string;
+      visitor_access_code: string;
       description: string;
     }>,
     actor?: ActorIdentity
@@ -391,6 +396,31 @@ export const api = {
       ? firebaseApi.deleteChecklistItem(activeProjectIdContext, itemId)
       : request<void>(`/api/checklists/${itemId}`, { method: 'DELETE' }),
 
+  batchUpdateChecklistItems: async (
+    projectId: number,
+    items: Array<{ id: number; title: string; unit_id: number | null; is_critical: boolean }>,
+    actor?: ActorIdentity
+  ) => {
+    if (isFirebaseMode()) {
+      await firebaseApi.batchUpdateChecklistItems(projectId, items, actor);
+      return;
+    }
+    await Promise.all(
+      items.map((item) =>
+        request<ChecklistItem>(`/api/checklists/${item.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            title: item.title,
+            unit_id: item.unit_id,
+            is_critical: item.is_critical,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        })
+      )
+    );
+  },
+
   // Props
   createProp: (
     projectId: number,
@@ -413,6 +443,64 @@ export const api = {
             actor_role: actor?.actor_role || 'logistics',
           }),
         }),
+
+  updateProp: (
+    propId: number,
+    body: Partial<{
+      name: string;
+      category: string;
+      total_quantity: number;
+      storage_location: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ) =>
+    isFirebaseMode()
+      ? firebaseApi
+          .updateProp(activeProjectIdContext, propId, body, actor)
+          .then(() => ({} as PropItem))
+      : request<PropItem>(`/api/props/${propId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            ...body,
+            actor_name: actor?.actor_name || '後勤道具組',
+            actor_role: actor?.actor_role || 'logistics',
+          }),
+        }),
+
+  batchUpdateProps: async (
+    projectId: number,
+    items: Array<{
+      id: number;
+      name: string;
+      category: string;
+      total_quantity: number;
+      storage_location: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ) => {
+    if (isFirebaseMode()) {
+      await firebaseApi.batchUpdateProps(projectId, items, actor);
+      return;
+    }
+    await Promise.all(
+      items.map((item) =>
+        request<PropItem>(`/api/props/${item.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: item.name,
+            category: item.category,
+            total_quantity: item.total_quantity,
+            storage_location: item.storage_location,
+            notes: item.notes,
+            actor_name: actor?.actor_name || '後勤道具組',
+            actor_role: actor?.actor_role || 'logistics',
+          }),
+        })
+      )
+    );
+  },
 
   deleteProp: (propId: number) =>
     isFirebaseMode()

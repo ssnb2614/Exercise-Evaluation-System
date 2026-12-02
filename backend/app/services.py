@@ -132,7 +132,9 @@ async def build_project_snapshot(db: AsyncSession, project_id: int) -> ProjectSn
     activities = act_result.scalars().all()
 
     project_out = ProjectOut.model_validate(project)
-    project_out.requires_access_code = bool(project.access_code.strip())
+    project_out.requires_access_code = bool(
+        project.access_code.strip() or project.visitor_access_code.strip()
+    )
 
     units_out = [UnitOut.model_validate(u) for u in project.units]
     staff_out = [StaffOut.model_validate(s) for s in project.staff]

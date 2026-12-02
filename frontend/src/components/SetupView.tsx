@@ -18,6 +18,7 @@ import {
   UNIT_COLOR_PRESETS,
   formatPlannedRange,
   type ActorIdentity,
+  type ChecklistItem,
   type ParticipatingUnit,
   type ProjectSnapshot,
   type ProjectStatus,
@@ -28,13 +29,20 @@ import {
 interface SetupViewProps {
   snapshot: ProjectSnapshot;
   identity: ActorIdentity;
+  readOnly?: boolean;
   onNotify: (msg: string, tone?: 'ok' | 'error' | 'info') => void;
   onRefresh: () => Promise<void>;
 }
 
 type SetupSubTab = 'project' | 'units' | 'staff' | 'scenes';
 
-export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupViewProps) {
+export function SetupView({
+  snapshot,
+  identity,
+  readOnly = false,
+  onNotify,
+  onRefresh,
+}: SetupViewProps) {
   const [subTab, setSubTab] = useState<SetupSubTab>('scenes');
 
   // Project form
@@ -45,6 +53,7 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
   const [pDirector, setPDirector] = useState(snapshot.project.director);
   const [pStatus, setPStatus] = useState<ProjectStatus>(snapshot.project.status);
   const [pAccessCode, setPAccessCode] = useState(snapshot.project.access_code);
+  const [pVisitorCode, setPVisitorCode] = useState(snapshot.project.visitor_access_code || '');
   const [pDesc, setPDesc] = useState(snapshot.project.description);
 
   useEffect(() => {
@@ -55,6 +64,7 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
     setPDirector(snapshot.project.director);
     setPStatus(snapshot.project.status);
     setPAccessCode(snapshot.project.access_code);
+    setPVisitorCode(snapshot.project.visitor_access_code || '');
     setPDesc(snapshot.project.description);
   }, [snapshot.project]);
 
@@ -113,6 +123,16 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
   const [ciUnitId, setCiUnitId] = useState('');
   const [ciCritical, setCiCritical] = useState(false);
   const [batchMode, setBatchMode] = useState(false);
+  const [editingChecklistItem, setEditingChecklistItem] = useState<{
+    id: number;
+    title: string;
+    unit_id: string;
+    is_critical: boolean;
+  } | null>(null);
+  const [batchChecklists, setBatchChecklists] = useState<{
+    sceneId: number;
+    items: Array<{ id: number; title: string; unit_id: string; is_critical: boolean }>;
+  } | null>(null);
 
   const unitMap = useMemo(() => {
     const m = new Map<number, (typeof snapshot.units)[number]>();
@@ -122,6 +142,7 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
 
   const handleSaveProject = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnly) return;
     try {
       await api.updateProject(
         snapshot.project.id,
@@ -133,6 +154,7 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
           director: pDirector,
           status: pStatus,
           access_code: pAccessCode,
+          visitor_access_code: pVisitorCode,
           description: pDesc,
         },
         identity
@@ -392,11 +414,81 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
   };
 
   const handleDeleteChecklist = async (itemId: number) => {
+    if (readOnly) return;
     try {
       await api.deleteChecklistItem(itemId);
       onNotify('已刪除檢核項目', 'info');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '刪除失敗', 'error');
+    }
+  };
+
+  const openEditChecklistItem = (item: ChecklistItem) => {
+    if (readOnly) return;
+    setEditingChecklistItem({
+      id: item.id,
+      title: item.title,
+      unit_id: item.unit_id ? String(item.unit_id) : '',
+      is_critical: item.is_critical,
+    });
+  };
+
+  const handleUpdateChecklistItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (readOnly || !editingChecklistItem || !editingChecklistItem.title.trim()) return;
+    try {
+      await api.updateChecklistItem(
+        editingChecklistItem.id,
+        {
+          title: editingChecklistItem.title.trim(),
+          unit_id: editingChecklistItem.unit_id ? Number(editingChecklistItem.unit_id) : null,
+          is_critical: editingChecklistItem.is_critical,
+        },
+        identity
+      );
+      setEditingChecklistItem(null);
+      await onRefresh();
+      onNotify('已更新檢核項目', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '更新檢核項目失敗', 'error');
+    }
+  };
+
+  const startBatchEditChecklists = (sceneId: number, items: ChecklistItem[]) => {
+    if (readOnly) return;
+    setBatchChecklists({
+      sceneId,
+      items: items.map((i) => ({
+        id: i.id,
+        title: i.title,
+        unit_id: i.unit_id ? String(i.unit_id) : '',
+        is_critical: i.is_critical,
+      })),
+    });
+  };
+
+  const handleSaveBatchChecklists = async () => {
+    if (readOnly || !batchChecklists) return;
+    if (batchChecklists.items.some((i) => !i.title.trim())) {
+      onNotify('檢核項目內容不可空白', 'error');
+      return;
+    }
+    try {
+      await api.batchUpdateChecklistItems(
+        snapshot.project.id,
+        batchChecklists.items.map((i) => ({
+          id: i.id,
+          title: i.title.trim(),
+          unit_id: i.unit_id ? Number(i.unit_id) : null,
+          is_critical: i.is_critical,
+        })),
+        identity
+      );
+      setBatchChecklists(null);
+      await onRefresh();
+      onNotify(`已批次更新 ${batchChecklists.items.length} 條檢核項目`, 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '批次更新檢核項目失敗', 'error');
     }
   };
 
@@ -520,7 +612,7 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="setup-proj-pin">
-                  演習通關密碼（留空代表掃碼可直接進入）
+                  場控編輯通關密碼（留空代表可直接編輯）
                 </label>
                 <input
                   id="setup-proj-pin"
@@ -528,6 +620,20 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
                   placeholder="例如：2026（選填）"
                   value={pAccessCode}
                   onChange={(e) => setPAccessCode(e.target.value)}
+                  disabled={readOnly}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" htmlFor="setup-proj-visitor-pin">
+                  訪客唯讀 PIN 碼（輸入後僅能觀看不能編輯）
+                </label>
+                <input
+                  id="setup-proj-visitor-pin"
+                  className="input mono"
+                  placeholder="例如：0000（選填）"
+                  value={pVisitorCode}
+                  onChange={(e) => setPVisitorCode(e.target.value)}
+                  disabled={readOnly}
                 />
               </div>
               <div className="field-group full">
@@ -539,14 +645,17 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
                   className="textarea"
                   value={pDesc}
                   onChange={(e) => setPDesc(e.target.value)}
+                  disabled={readOnly}
                 />
               </div>
             </div>
-            <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="submit" id="btn-save-project-settings" className="btn btn-primary">
-                <Save size={15} /> 儲存專案設定
-              </button>
-            </div>
+            {!readOnly && (
+              <div style={{ marginTop: 18, display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" id="btn-save-project-settings" className="btn btn-primary">
+                  <Save size={15} /> 儲存專案設定
+                </button>
+              </div>
+            )}
           </form>
         </section>
       )}
@@ -1427,48 +1536,174 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
                         此場景尚無檢核項目，請由上方表單新增。
                       </div>
                     ) : (
-                      <div className="table-wrap">
-                        <table className="data-table">
-                          <thead>
-                            <tr>
-                              <th>順序</th>
-                              <th>檢核項目內容</th>
-                              <th>負責單位</th>
-                              <th>關鍵</th>
-                              <th style={{ textAlign: 'right' }}>刪除</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {sc.checklist_items.map((item, idx) => (
-                              <tr key={item.id}>
-                                <td className="mono">{idx + 1}</td>
-                                <td style={{ fontWeight: 600 }}>{item.title}</td>
-                                <td>
-                                  {item.unit_id
-                                    ? unitMap.get(item.unit_id)?.name || '—'
-                                    : '全體／共同'}
-                                </td>
-                                <td>
-                                  {item.is_critical ? (
-                                    <span className="badge badge-danger">關鍵</span>
-                                  ) : (
-                                    '—'
-                                  )}
-                                </td>
-                                <td style={{ textAlign: 'right' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {!readOnly && (
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                            <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                              {batchChecklists?.sceneId === sc.id
+                                ? '直接修改下方內容後按「全部儲存變更」'
+                                : '點擊任一列即可單筆修改，或點右側「批次編輯檢核」一次修改全部'}
+                            </span>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              {batchChecklists?.sceneId === sc.id ? (
+                                <>
                                   <button
                                     type="button"
-                                    className="btn btn-ghost btn-icon"
-                                    onClick={() => handleDeleteChecklist(item.id)}
-                                    aria-label={`刪除檢核項目 ${item.title}`}
+                                    className="btn btn-secondary btn-sm"
+                                    onClick={() => setBatchChecklists(null)}
                                   >
-                                    <Trash2 size={15} />
+                                    取消
                                   </button>
-                                </td>
+                                  <button
+                                    type="button"
+                                    id={`btn-save-batch-checklists-${sc.id}`}
+                                    className="btn btn-primary btn-sm"
+                                    onClick={handleSaveBatchChecklists}
+                                  >
+                                    <Save size={14} /> 全部儲存變更
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  id={`btn-batch-edit-checklists-${sc.id}`}
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => startBatchEditChecklists(sc.id, sc.checklist_items)}
+                                >
+                                  <Pencil size={14} /> 批次編輯檢核
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="table-wrap">
+                          <table className="data-table">
+                            <thead>
+                              <tr>
+                                <th>順序</th>
+                                <th>檢核項目內容</th>
+                                <th>負責單位</th>
+                                <th>關鍵</th>
+                                {!readOnly && batchChecklists?.sceneId !== sc.id && (
+                                  <th style={{ textAlign: 'right' }}>操作</th>
+                                )}
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody>
+                              {batchChecklists?.sceneId === sc.id
+                                ? batchChecklists.items.map((item, idx) => (
+                                    <tr key={item.id}>
+                                      <td className="mono">{idx + 1}</td>
+                                      <td>
+                                        <input
+                                          className="input"
+                                          style={{ minWidth: 220 }}
+                                          value={item.title}
+                                          onChange={(e) => {
+                                            const next = [...batchChecklists.items];
+                                            next[idx] = { ...next[idx], title: e.target.value };
+                                            setBatchChecklists({
+                                              ...batchChecklists,
+                                              items: next,
+                                            });
+                                          }}
+                                        />
+                                      </td>
+                                      <td>
+                                        <select
+                                          className="select"
+                                          style={{ minWidth: 140 }}
+                                          value={item.unit_id}
+                                          onChange={(e) => {
+                                            const next = [...batchChecklists.items];
+                                            next[idx] = { ...next[idx], unit_id: e.target.value };
+                                            setBatchChecklists({
+                                              ...batchChecklists,
+                                              items: next,
+                                            });
+                                          }}
+                                        >
+                                          <option value="">全體／共同</option>
+                                          {snapshot.units.map((u) => (
+                                            <option key={u.id} value={u.id}>
+                                              {u.name}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </td>
+                                      <td>
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 13 }}>
+                                          <input
+                                            type="checkbox"
+                                            checked={item.is_critical}
+                                            onChange={(e) => {
+                                              const next = [...batchChecklists.items];
+                                              next[idx] = {
+                                                ...next[idx],
+                                                is_critical: e.target.checked,
+                                              };
+                                              setBatchChecklists({
+                                                ...batchChecklists,
+                                                items: next,
+                                              });
+                                            }}
+                                          />
+                                          關鍵
+                                        </label>
+                                      </td>
+                                    </tr>
+                                  ))
+                                : sc.checklist_items.map((item, idx) => (
+                                    <tr
+                                      key={item.id}
+                                      style={{ cursor: readOnly ? 'default' : 'pointer' }}
+                                      onClick={() => openEditChecklistItem(item)}
+                                    >
+                                      <td className="mono">{idx + 1}</td>
+                                      <td style={{ fontWeight: 600 }}>{item.title}</td>
+                                      <td>
+                                        {item.unit_id
+                                          ? unitMap.get(item.unit_id)?.name || '—'
+                                          : '全體／共同'}
+                                      </td>
+                                      <td>
+                                        {item.is_critical ? (
+                                          <span className="badge badge-danger">關鍵</span>
+                                        ) : (
+                                          '—'
+                                        )}
+                                      </td>
+                                      {!readOnly && (
+                                        <td
+                                          style={{ textAlign: 'right', whiteSpace: 'nowrap' }}
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-icon"
+                                            onClick={() => openEditChecklistItem(item)}
+                                            aria-label={`編輯檢核項目 ${item.title}`}
+                                            title="編輯"
+                                          >
+                                            <Pencil size={15} />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn btn-ghost btn-icon"
+                                            onClick={() => handleDeleteChecklist(item.id)}
+                                            aria-label={`刪除檢核項目 ${item.title}`}
+                                            title="刪除"
+                                          >
+                                            <Trash2 size={15} />
+                                          </button>
+                                        </td>
+                                      )}
+                                    </tr>
+                                  ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1476,6 +1711,94 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
               </section>
             );
           })}
+
+          {editingChecklistItem && (
+            <div className="modal-backdrop" role="dialog" aria-modal="true">
+              <div className="modal-card" style={{ maxWidth: 480 }}>
+                <div className="modal-header">
+                  <h3>編輯檢核項目</h3>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon"
+                    onClick={() => setEditingChecklistItem(null)}
+                    aria-label="關閉"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <form onSubmit={handleUpdateChecklistItem}>
+                  <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-ci-title">
+                        檢核項目內容 *
+                      </label>
+                      <input
+                        id="edit-ci-title"
+                        className="input"
+                        value={editingChecklistItem.title}
+                        onChange={(e) =>
+                          setEditingChecklistItem({
+                            ...editingChecklistItem,
+                            title: e.target.value,
+                          })
+                        }
+                        required
+                        autoFocus
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-ci-unit">
+                        負責單位
+                      </label>
+                      <select
+                        id="edit-ci-unit"
+                        className="select"
+                        value={editingChecklistItem.unit_id}
+                        onChange={(e) =>
+                          setEditingChecklistItem({
+                            ...editingChecklistItem,
+                            unit_id: e.target.value,
+                          })
+                        }
+                      >
+                        <option value="">全體／共同</option>
+                        {snapshot.units.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
+                      <input
+                        type="checkbox"
+                        checked={editingChecklistItem.is_critical}
+                        onChange={(e) =>
+                          setEditingChecklistItem({
+                            ...editingChecklistItem,
+                            is_critical: e.target.checked,
+                          })
+                        }
+                      />
+                      標記為關鍵項目
+                    </label>
+                  </div>
+                  <div className="modal-footer">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setEditingChecklistItem(null)}
+                    >
+                      取消
+                    </button>
+                    <button type="submit" id="btn-save-edit-ci" className="btn btn-primary">
+                      儲存修改
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -28,6 +28,7 @@ class ExerciseProject(Base):
     director: Mapped[str] = mapped_column(String(100), default="", nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
     access_code: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    visitor_access_code: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)

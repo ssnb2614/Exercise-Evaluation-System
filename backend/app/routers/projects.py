@@ -58,7 +58,7 @@ async def list_projects(db: AsyncSession = Depends(get_db)):
                 location=p.location,
                 director=p.director,
                 status=p.status,
-                requires_access_code=bool(p.access_code.strip()),
+                requires_access_code=bool(p.access_code.strip() or p.visitor_access_code.strip()),
                 description=p.description,
                 created_at=p.created_at,
                 scene_count=len(p.scenes),
@@ -83,6 +83,7 @@ async def create_project(payload: ProjectCreate, db: AsyncSession = Depends(get_
         director=payload.director.strip(),
         status=payload.status,
         access_code=payload.access_code.strip(),
+        visitor_access_code=payload.visitor_access_code.strip(),
         description=payload.description.strip(),
     )
     db.add(project)
@@ -98,7 +99,9 @@ async def create_project(payload: ProjectCreate, db: AsyncSession = Depends(get_
     await db.commit()
     await db.refresh(project)
     out = ProjectOut.model_validate(project)
-    out.requires_access_code = bool(project.access_code.strip())
+    out.requires_access_code = bool(
+        project.access_code.strip() or project.visitor_access_code.strip()
+    )
     return out
 
 
@@ -119,9 +122,15 @@ async def verify_access_code(
     project = await db.get(ExerciseProject, project_id)
     if not project:
         raise HTTPException(status_code=404, detail="找不到此演習專案")
-    expected = project.access_code.strip()
-    if not expected or payload.access_code.strip() == expected:
-        return {"verified": True}
+    editor_code = project.access_code.strip()
+    visitor_code = project.visitor_access_code.strip()
+    entered = payload.access_code.strip()
+    if not editor_code and not visitor_code:
+        return {"verified": True, "access_mode": "editor"}
+    if editor_code and entered == editor_code:
+        return {"verified": True, "access_mode": "editor"}
+    if visitor_code and entered == visitor_code:
+        return {"verified": True, "access_mode": "visitor"}
     raise HTTPException(status_code=403, detail="通關密碼不正確，請重新確認")
 
 
@@ -151,7 +160,9 @@ async def update_project(
     await db.commit()
     await db.refresh(project)
     out = ProjectOut.model_validate(project)
-    out.requires_access_code = bool(project.access_code.strip())
+    out.requires_access_code = bool(
+        project.access_code.strip() or project.visitor_access_code.strip()
+    )
 
     await room_manager.broadcast(
         project_id,
@@ -202,6 +213,7 @@ async def clone_project(
         director=payload.director.strip() or src.director,
         status="draft",
         access_code=src.access_code,
+        visitor_access_code=src.visitor_access_code,
         description=src.description,
     )
     db.add(new_proj)

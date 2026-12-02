@@ -25,6 +25,7 @@ class ProjectCreate(BaseModel):
     director: str = ""
     status: ProjectStatus = "draft"
     access_code: str = ""
+    visitor_access_code: str = ""
     description: str = ""
 
 
@@ -36,6 +37,7 @@ class ProjectUpdate(BaseModel):
     director: str | None = None
     status: ProjectStatus | None = None
     access_code: str | None = None
+    visitor_access_code: str | None = None
     description: str | None = None
     actor_name: str = "總場控"
     actor_role: str = "chief_controller"
@@ -82,6 +84,7 @@ class ProjectOut(BaseModel):
     director: str
     status: str
     access_code: str
+    visitor_access_code: str = ""
     requires_access_code: bool = False
     description: str
     created_at: datetime

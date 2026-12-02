@@ -426,7 +426,7 @@ export const firebaseApi = {
           location: p.location,
           director: p.director,
           status: p.status,
-          requires_access_code: Boolean(p.access_code?.trim()),
+          requires_access_code: Boolean(p.access_code?.trim() || p.visitor_access_code?.trim()),
           description: p.description,
           created_at: p.created_at,
           scene_count: scenesSnap.size,
@@ -452,6 +452,7 @@ export const firebaseApi = {
     director: string;
     status?: ProjectStatus;
     access_code?: string;
+    visitor_access_code?: string;
     description?: string;
   }): Promise<ProjectDetail> {
     const db = requireDb();
@@ -465,7 +466,10 @@ export const firebaseApi = {
       director: body.director.trim(),
       status: body.status || 'draft',
       access_code: (body.access_code || '').trim(),
-      requires_access_code: Boolean(body.access_code?.trim()),
+      visitor_access_code: (body.visitor_access_code || '').trim(),
+      requires_access_code: Boolean(
+        body.access_code?.trim() || body.visitor_access_code?.trim()
+      ),
       description: (body.description || '').trim(),
       created_at: nowIso(),
       updated_at: nowIso(),
@@ -481,13 +485,26 @@ export const firebaseApi = {
     return project;
   },
 
-  async verifyAccessCode(projectId: number, accessCode: string): Promise<{ verified: boolean }> {
+  async verifyAccessCode(
+    projectId: number,
+    accessCode: string
+  ): Promise<{ verified: boolean; access_mode: 'editor' | 'visitor' }> {
     const db = requireDb();
     const snap = await getDoc(projDoc(db, projectId));
     if (!snap.exists()) throw new Error('找不到此演習專案');
     const p = snap.data() as ProjectDetail;
-    const expected = (p.access_code || '').trim();
-    if (!expected || accessCode.trim() === expected) return { verified: true };
+    const editorCode = (p.access_code || '').trim();
+    const visitorCode = (p.visitor_access_code || '').trim();
+    const entered = accessCode.trim();
+    if (!editorCode && !visitorCode) {
+      return { verified: true, access_mode: 'editor' };
+    }
+    if (editorCode && entered === editorCode) {
+      return { verified: true, access_mode: 'editor' };
+    }
+    if (visitorCode && entered === visitorCode) {
+      return { verified: true, access_mode: 'visitor' };
+    }
     throw new Error('通關密碼不正確，請重新確認');
   },
 
@@ -501,20 +518,29 @@ export const firebaseApi = {
       director: string;
       status: ProjectStatus;
       access_code: string;
+      visitor_access_code: string;
       description: string;
     }>,
     actor?: ActorIdentity
   ): Promise<void> {
     const db = requireDb();
+    const snap = await getDoc(projDoc(db, projectId));
+    const current = snap.exists() ? (snap.data() as ProjectDetail) : null;
     const clean: Record<string, unknown> = { updated_at: nowIso() };
     for (const [k, v] of Object.entries(body)) {
       if (v !== undefined) {
         clean[k] = typeof v === 'string' ? v.trim() : v;
       }
     }
-    if ('access_code' in clean) {
-      clean.requires_access_code = Boolean(String(clean.access_code || '').trim());
-    }
+    const nextEditor =
+      'access_code' in clean
+        ? String(clean.access_code || '').trim()
+        : (current?.access_code || '').trim();
+    const nextVisitor =
+      'visitor_access_code' in clean
+        ? String(clean.visitor_access_code || '').trim()
+        : (current?.visitor_access_code || '').trim();
+    clean.requires_access_code = Boolean(nextEditor || nextVisitor);
     await updateDoc(projDoc(db, projectId), clean);
     await logActivity(db, projectId, actor, 'project.updated', '更新專案設定');
   },
@@ -1080,6 +1106,36 @@ export const firebaseApi = {
     );
   },
 
+  async batchUpdateChecklistItems(
+    projectId: number,
+    items: Array<{
+      id: number;
+      title: string;
+      unit_id: number | null;
+      is_critical: boolean;
+    }>,
+    actor?: ActorIdentity
+  ): Promise<void> {
+    const db = requireDb();
+    const batch = writeBatch(db);
+    for (const item of items) {
+      const ref = doc(subCol(db, projectId, 'checklists'), String(item.id));
+      batch.update(ref, {
+        title: item.title.trim(),
+        unit_id: item.unit_id,
+        is_critical: item.is_critical,
+      });
+    }
+    await batch.commit();
+    await logActivity(
+      db,
+      projectId,
+      actor,
+      'checklist.batch_updated',
+      `批次更新 ${items.length} 條檢核項目`
+    );
+  },
+
   async deleteChecklistItem(projectId: number, itemId: number): Promise<void> {
     const db = requireDb();
     await deleteDoc(doc(subCol(db, projectId, 'checklists'), String(itemId)));
@@ -1107,6 +1163,70 @@ export const firebaseApi = {
       actor,
       'prop.created',
       `新增演習道具「${body.name.trim()}」（總數 ${body.total_quantity}）`
+    );
+  },
+
+  async updateProp(
+    projectId: number,
+    propId: number,
+    body: Partial<{
+      name: string;
+      category: string;
+      total_quantity: number;
+      storage_location: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ): Promise<void> {
+    const db = requireDb();
+    const ref = doc(subCol(db, projectId, 'props'), String(propId));
+    const updates: Record<string, unknown> = {};
+    if (body.name !== undefined) updates.name = body.name.trim();
+    if (body.category !== undefined) updates.category = body.category.trim() || '一般道具';
+    if (body.total_quantity !== undefined) updates.total_quantity = Math.max(1, body.total_quantity);
+    if (body.storage_location !== undefined) updates.storage_location = body.storage_location.trim();
+    if (body.notes !== undefined) updates.notes = body.notes.trim();
+    await updateDoc(ref, updates);
+    await logActivity(
+      db,
+      projectId,
+      actor,
+      'prop.updated',
+      `更新演習道具「${body.name?.trim() || propId}」`
+    );
+  },
+
+  async batchUpdateProps(
+    projectId: number,
+    items: Array<{
+      id: number;
+      name: string;
+      category: string;
+      total_quantity: number;
+      storage_location: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ): Promise<void> {
+    const db = requireDb();
+    const batch = writeBatch(db);
+    for (const item of items) {
+      const ref = doc(subCol(db, projectId, 'props'), String(item.id));
+      batch.update(ref, {
+        name: item.name.trim(),
+        category: item.category.trim() || '一般道具',
+        total_quantity: Math.max(1, Number(item.total_quantity) || 1),
+        storage_location: item.storage_location.trim(),
+        notes: item.notes.trim(),
+      });
+    }
+    await batch.commit();
+    await logActivity(
+      db,
+      projectId,
+      actor,
+      'prop.batch_updated',
+      `批次更新 ${items.length} 項演習道具`
     );
   },
 

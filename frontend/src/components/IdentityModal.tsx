@@ -57,10 +57,12 @@ export function IdentityModal({
       return;
     }
     setErr('');
+    let isVisitor = Boolean(initialIdentity?.read_only);
     if (needPinCheck) {
       setSubmitting(true);
       try {
-        await api.verifyAccessCode(projectId, pin.trim());
+        const res = await api.verifyAccessCode(projectId, pin.trim());
+        isVisitor = res.access_mode === 'visitor';
       } catch (error) {
         setErr(error instanceof Error ? error.message : '通關密碼驗證失敗');
         setSubmitting(false);
@@ -70,9 +72,10 @@ export function IdentityModal({
     }
     onConfirm({
       actor_name: trimmed,
-      actor_role: role,
+      actor_role: isVisitor ? 'observer' : role,
       unit_id: unitId ? Number(unitId) : null,
       verified: true,
+      read_only: isVisitor,
     });
   };
 

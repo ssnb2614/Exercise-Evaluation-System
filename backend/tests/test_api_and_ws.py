@@ -37,6 +37,7 @@ def test_full_exercise_lifecycle_and_realtime_ws():
                 "location": "市民廣場",
                 "director": "趙總教官",
                 "access_code": "8899",
+                "visitor_access_code": "1234",
                 "description": "多組聯合演練測試",
             },
         )
@@ -45,9 +46,12 @@ def test_full_exercise_lifecycle_and_realtime_ws():
         pid = project["id"]
         assert project["requires_access_code"] is True
 
-        # Verify wrong PIN vs correct PIN
+        # Verify wrong PIN vs editor PIN vs visitor PIN
         assert client.post(f"/api/projects/{pid}/verify-code", json={"access_code": "0000"}).status_code == 403
-        assert client.post(f"/api/projects/{pid}/verify-code", json={"access_code": "8899"}).status_code == 200
+        ed_v = client.post(f"/api/projects/{pid}/verify-code", json={"access_code": "8899"})
+        assert ed_v.status_code == 200 and ed_v.json()["access_mode"] == "editor"
+        vis_v = client.post(f"/api/projects/{pid}/verify-code", json={"access_code": "1234"})
+        assert vis_v.status_code == 200 and vis_v.json()["access_mode"] == "visitor"
 
         # 2. Add units & staff & scene
         u1 = client.post(

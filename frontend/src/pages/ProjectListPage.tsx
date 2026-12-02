@@ -41,6 +41,7 @@ export function ProjectListPage({ onOpenProject }: ProjectListPageProps) {
   const [location, setLocation] = useState('');
   const [director, setDirector] = useState('');
   const [accessCode, setAccessCode] = useState('');
+  const [visitorAccessCode, setVisitorAccessCode] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -76,6 +77,7 @@ export function ProjectListPage({ onOpenProject }: ProjectListPageProps) {
         location: location.trim(),
         director: director.trim(),
         access_code: accessCode.trim(),
+        visitor_access_code: visitorAccessCode.trim(),
         description: description.trim(),
       });
       setShowCreate(false);
@@ -85,6 +87,7 @@ export function ProjectListPage({ onOpenProject }: ProjectListPageProps) {
       setLocation('');
       setDirector('');
       setAccessCode('');
+      setVisitorAccessCode('');
       setDescription('');
       onOpenProject(created.id, 'setup');
     } catch (err) {
@@ -395,9 +398,9 @@ export function ProjectListPage({ onOpenProject }: ProjectListPageProps) {
                     onChange={(e) => setLocation(e.target.value)}
                   />
                 </div>
-                <div className="field-group full">
+                <div className="field-group">
                   <label className="field-label" htmlFor="new-proj-pin">
-                    演習通關密碼（選填，留空代表掃碼直接進入）
+                    場控編輯通關密碼（選填）
                   </label>
                   <input
                     id="new-proj-pin"
@@ -405,6 +408,18 @@ export function ProjectListPage({ onOpenProject }: ProjectListPageProps) {
                     placeholder="例如：2026"
                     value={accessCode}
                     onChange={(e) => setAccessCode(e.target.value)}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="new-proj-visitor-pin">
+                    訪客唯讀 PIN 碼（選填，僅可觀看）
+                  </label>
+                  <input
+                    id="new-proj-visitor-pin"
+                    className="input mono"
+                    placeholder="例如：0000"
+                    value={visitorAccessCode}
+                    onChange={(e) => setVisitorAccessCode(e.target.value)}
                   />
                 </div>
                 <div className="field-group full">

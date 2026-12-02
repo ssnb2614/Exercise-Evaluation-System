@@ -6,10 +6,17 @@ interface ShareModalProps {
   projectId: number;
   projectName: string;
   accessCode: string;
+  visitorAccessCode?: string;
   onClose: () => void;
 }
 
-export function ShareModal({ projectId, projectName, accessCode, onClose }: ShareModalProps) {
+export function ShareModal({
+  projectId,
+  projectName,
+  accessCode,
+  visitorAccessCode,
+  onClose,
+}: ShareModalProps) {
   const [copiedKey, setCopiedKey] = useState<string>('');
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
   const fieldUrl = `${baseUrl}#/projects/${projectId}?view=field`;
@@ -44,12 +51,13 @@ export function ShareModal({ projectId, projectName, accessCode, onClose }: Shar
             <strong>「{projectName}」</strong>即時同步勾選。
           </div>
 
-          {accessCode && (
+          {(accessCode || visitorAccessCode) && (
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8,
+                gap: 14,
+                flexWrap: 'wrap',
                 padding: '10px 14px',
                 borderRadius: 'var(--radius-sm)',
                 background: 'var(--warn-bg)',
@@ -58,8 +66,18 @@ export function ShareModal({ projectId, projectName, accessCode, onClose }: Shar
                 fontWeight: 600,
               }}
             >
-              <Lock size={16} />
-              本次演習已設定通關密碼：<span className="mono" style={{ fontSize: 15 }}>{accessCode}</span>
+              {accessCode && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Lock size={15} />
+                  場控通關密碼：<span className="mono" style={{ fontSize: 15 }}>{accessCode}</span>
+                </span>
+              )}
+              {visitorAccessCode && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Lock size={15} />
+                  訪客唯讀 PIN 碼：<span className="mono" style={{ fontSize: 15 }}>{visitorAccessCode}</span>
+                </span>
+              )}
             </div>
           )}
 

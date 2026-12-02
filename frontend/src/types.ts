@@ -44,6 +44,7 @@ export interface ProjectDetail {
   director: string;
   status: ProjectStatus;
   access_code: string;
+  visitor_access_code?: string;
   requires_access_code: boolean;
   description: string;
   created_at: string;
@@ -194,6 +195,7 @@ export interface ActorIdentity {
   actor_role: StaffRole;
   unit_id: number | null;
   verified?: boolean;
+  read_only?: boolean;
 }
 
 export const ROLE_LABELS: Record<StaffRole, string> = {

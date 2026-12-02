@@ -141,6 +141,8 @@ export function ProjectWorkspacePage({
     );
   }
 
+  const isReadOnly = Boolean(identity?.read_only);
+
   return (
     <div className="app-shell">
       {/* Top Bar */}
@@ -235,7 +237,8 @@ export function ProjectWorkspacePage({
               onClick={() => setShowIdentityModal(true)}
             >
               <UserCircle2 size={15} />
-              {effectiveIdentity.actor_name}（{ROLE_LABELS[effectiveIdentity.actor_role]}）
+              {effectiveIdentity.actor_name}（
+              {isReadOnly ? '訪客唯讀' : ROLE_LABELS[effectiveIdentity.actor_role]}）
             </button>
 
             {/* Share QR Button */}
@@ -312,11 +315,29 @@ export function ProjectWorkspacePage({
       {/* Active Tab Content */}
       <main className="page-main">
         <div className="container">
+          {isReadOnly && (
+            <div
+              className="no-print"
+              style={{
+                marginBottom: 16,
+                padding: '10px 14px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--brand-soft)',
+                color: 'var(--brand-ink)',
+                fontWeight: 600,
+                fontSize: 13.5,
+              }}
+            >
+              目前為「訪客唯讀模式」：您可即時檢視所有演習進度、道具清點與復盤報表，但無法進行勾選或修改資料。
+            </div>
+          )}
+
           {activeTab === 'command' && (
             <CommandCenterView
               snapshot={snapshot}
               identity={effectiveIdentity}
               flashKeys={flashKeys}
+              readOnly={isReadOnly}
               onNotify={notify}
               onGoToProps={() => handleSelectTab('props')}
             />
@@ -326,6 +347,7 @@ export function ProjectWorkspacePage({
               snapshot={snapshot}
               identity={effectiveIdentity}
               flashKeys={flashKeys}
+              readOnly={isReadOnly}
               onNotify={notify}
             />
           )}
@@ -333,6 +355,7 @@ export function ProjectWorkspacePage({
             <SetupView
               snapshot={snapshot}
               identity={effectiveIdentity}
+              readOnly={isReadOnly}
               onNotify={notify}
               onRefresh={refreshSnapshot}
             />
@@ -342,6 +365,7 @@ export function ProjectWorkspacePage({
               snapshot={snapshot}
               identity={effectiveIdentity}
               flashKeys={flashKeys}
+              readOnly={isReadOnly}
               onNotify={notify}
             />
           )}
@@ -370,6 +394,7 @@ export function ProjectWorkspacePage({
           projectId={snapshot.project.id}
           projectName={snapshot.project.name}
           accessCode={snapshot.project.access_code}
+          visitorAccessCode={snapshot.project.visitor_access_code || ''}
           onClose={() => setShowShareModal(false)}
         />
       )}

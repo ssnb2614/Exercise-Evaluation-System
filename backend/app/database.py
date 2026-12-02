@@ -42,7 +42,16 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
+    from sqlalchemy import text
     from . import models  # noqa: F401
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        try:
+            await conn.execute(
+                text(
+                    "ALTER TABLE exercise_projects ADD COLUMN visitor_access_code VARCHAR(64) NOT NULL DEFAULT ''"
+                )
+            )
+        except Exception:
+            pass

@@ -5,7 +5,9 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Package,
+  Pencil,
   Plus,
+  Save,
   Trash2,
   X,
 } from 'lucide-react';
@@ -24,12 +26,36 @@ interface PropsViewProps {
   snapshot: ProjectSnapshot;
   identity: ActorIdentity;
   flashKeys: Set<string>;
+  readOnly?: boolean;
   onNotify: (msg: string, tone?: 'ok' | 'error' | 'info') => void;
 }
 
-export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsViewProps) {
+export function PropsView({
+  snapshot,
+  identity,
+  flashKeys,
+  readOnly = false,
+  onNotify,
+}: PropsViewProps) {
   const [mode, setMode] = useState<'catalog' | 'return_audit'>('catalog');
   const [showAddProp, setShowAddProp] = useState(false);
+  const [editingProp, setEditingProp] = useState<{
+    id: number;
+    name: string;
+    category: string;
+    total_quantity: number;
+    storage_location: string;
+    notes: string;
+  } | null>(null);
+  const [batchProps, setBatchProps] = useState<Array<{
+    id: number;
+    name: string;
+    category: string;
+    total_quantity: number;
+    storage_location: string;
+    notes: string;
+  }> | null>(null);
+
   const [checkoutTarget, setCheckoutTarget] = useState<PropItem | null>(null);
   const [returnTarget, setReturnTarget] = useState<{ prop: PropItem; checkout: PropCheckout } | null>(
     null
@@ -59,21 +85,26 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
     return m;
   }, [snapshot.units]);
 
-  const unreturnedRecords = useMemo(() => {
+  const { unreturnedRecords, returnedCount, totalCheckouts } = useMemo(() => {
     const rows: Array<{ prop: PropItem; checkout: PropCheckout }> = [];
+    let returned = 0;
+    let total = 0;
     for (const prop of snapshot.props) {
       for (const checkout of prop.checkouts) {
-        if (checkout.status !== 'returned') {
+        total += 1;
+        if (checkout.status === 'returned') {
+          returned += 1;
+        } else {
           rows.push({ prop, checkout });
         }
       }
     }
-    return rows;
+    return { unreturnedRecords: rows, returnedCount: returned, totalCheckouts: total };
   }, [snapshot.props]);
 
   const handleAddProp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!propName.trim()) return;
+    if (readOnly || !propName.trim()) return;
     try {
       await api.createProp(
         snapshot.project.id,
@@ -97,7 +128,71 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
     }
   };
 
+  const openEditProp = (prop: PropItem) => {
+    if (readOnly) return;
+    setEditingProp({
+      id: prop.id,
+      name: prop.name,
+      category: prop.category,
+      total_quantity: prop.total_quantity,
+      storage_location: prop.storage_location,
+      notes: prop.notes,
+    });
+  };
+
+  const handleUpdateProp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (readOnly || !editingProp || !editingProp.name.trim()) return;
+    try {
+      await api.updateProp(
+        editingProp.id,
+        {
+          name: editingProp.name.trim(),
+          category: editingProp.category.trim() || '一般道具',
+          total_quantity: Math.max(1, Number(editingProp.total_quantity) || 1),
+          storage_location: editingProp.storage_location.trim(),
+          notes: editingProp.notes.trim(),
+        },
+        identity
+      );
+      setEditingProp(null);
+      onNotify('已更新道具資訊', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '更新道具失敗', 'error');
+    }
+  };
+
+  const startBatchEditProps = () => {
+    if (readOnly) return;
+    setBatchProps(
+      snapshot.props.map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        total_quantity: p.total_quantity,
+        storage_location: p.storage_location,
+        notes: p.notes,
+      }))
+    );
+  };
+
+  const handleSaveBatchProps = async () => {
+    if (readOnly || !batchProps) return;
+    if (batchProps.some((p) => !p.name.trim())) {
+      onNotify('道具名稱不可空白', 'error');
+      return;
+    }
+    try {
+      await api.batchUpdateProps(snapshot.project.id, batchProps, identity);
+      setBatchProps(null);
+      onNotify(`已批次更新 ${batchProps.length} 項演習道具`, 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '批次更新道具失敗', 'error');
+    }
+  };
+
   const handleDeleteProp = async (prop: PropItem) => {
+    if (readOnly) return;
     if (!window.confirm(`確定要刪除道具「${prop.name}」及其所有借還紀錄嗎？`)) return;
     try {
       await api.deleteProp(prop.id);
@@ -108,6 +203,7 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
   };
 
   const openCheckoutModal = (prop: PropItem) => {
+    if (readOnly) return;
     setCheckoutTarget(prop);
     setCoUnitId(snapshot.units[0] ? String(snapshot.units[0].id) : '');
     setCoBorrower('');
@@ -117,7 +213,7 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
 
   const handleCheckoutSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!checkoutTarget || !coBorrower.trim()) return;
+    if (readOnly || !checkoutTarget || !coBorrower.trim()) return;
     try {
       await api.checkoutProp(
         checkoutTarget.id,
@@ -137,6 +233,7 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
   };
 
   const openReturnModal = (prop: PropItem, checkout: PropCheckout) => {
+    if (readOnly) return;
     setReturnTarget({ prop, checkout });
     setRetQty(checkout.quantity_out);
     setRetDamaged(checkout.status === 'damaged_or_lost');
@@ -144,6 +241,7 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
   };
 
   const handleQuickFullReturn = async (prop: PropItem, checkout: PropCheckout) => {
+    if (readOnly) return;
     try {
       await api.returnProp(
         checkout.id,
@@ -162,7 +260,7 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
 
   const handleReturnSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!returnTarget) return;
+    if (readOnly || !returnTarget) return;
     const status: PropCheckoutStatus | undefined = retDamaged ? 'damaged_or_lost' : undefined;
     try {
       await api.returnProp(
@@ -183,38 +281,36 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Summary KPIs */}
+      {/* Summary KPIs: Show item types count instead of summing heterogeneous quantities */}
       <section className="kpi-strip">
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>道具品項與總數</span>
+            <span>道具品項數</span>
             <Package size={16} color="var(--brand)" />
           </div>
-          <div className="kpi-value mono">{snapshot.metrics.props_total_units} 件</div>
-          <div className="kpi-sub">共 {snapshot.props.length} 項道具清單</div>
+          <div className="kpi-value mono">{snapshot.props.length} 項</div>
+          <div className="kpi-sub">已登記列管之道具種類數</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>目前在外未歸還</span>
+            <span>未歸還借出筆數</span>
             <ArrowUpRight size={16} color="var(--warn)" />
           </div>
           <div
             className="kpi-value mono"
-            style={{ color: snapshot.metrics.props_outstanding_units > 0 ? 'var(--warn)' : 'var(--ok)' }}
+            style={{ color: unreturnedRecords.length > 0 ? 'var(--warn)' : 'var(--ok)' }}
           >
-            {snapshot.metrics.props_outstanding_units} 件
+            {unreturnedRecords.length} 筆
           </div>
-          <div className="kpi-sub">尚有 {unreturnedRecords.length} 筆借出紀錄待清點</div>
+          <div className="kpi-sub">尚待演後清點歸還之借出紀錄</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>目前可用庫存</span>
+            <span>已清點繳回</span>
             <CheckCircle2 size={16} color="var(--ok)" />
           </div>
-          <div className="kpi-value mono">
-            {snapshot.metrics.props_total_units - snapshot.metrics.props_outstanding_units} 件
-          </div>
-          <div className="kpi-sub">在庫可立即調度數量</div>
+          <div className="kpi-value mono">{returnedCount} 筆</div>
+          <div className="kpi-sub">借還總紀錄共 {totalCheckouts} 筆</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">
@@ -250,14 +346,49 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
             演後繳回清點模式（待清點 {unreturnedRecords.length}）
           </button>
         </div>
-        <button
-          type="button"
-          id="btn-add-prop"
-          className="btn btn-primary"
-          onClick={() => setShowAddProp(true)}
-        >
-          <Plus size={16} /> 新增演習道具
-        </button>
+
+        {!readOnly && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {mode === 'catalog' && snapshot.props.length > 0 && (
+              batchProps ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setBatchProps(null)}
+                  >
+                    取消批次編輯
+                  </button>
+                  <button
+                    type="button"
+                    id="btn-save-batch-props"
+                    className="btn btn-ok"
+                    onClick={handleSaveBatchProps}
+                  >
+                    <Save size={15} /> 全部儲存變更
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  id="btn-batch-edit-props"
+                  className="btn btn-secondary"
+                  onClick={startBatchEditProps}
+                >
+                  <Pencil size={15} /> 批次編輯道具
+                </button>
+              )
+            )}
+            <button
+              type="button"
+              id="btn-add-prop"
+              className="btn btn-primary"
+              onClick={() => setShowAddProp(true)}
+            >
+              <Plus size={16} /> 新增演習道具
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Mode 1: Catalog & Checkout */}
@@ -265,7 +396,97 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
         <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {snapshot.props.length === 0 ? (
             <div className="panel">
-              <div className="empty-state">尚未建立演習道具清單，請點擊右上角「新增演習道具」。</div>
+              <div className="empty-state">尚未建立演習道具清單。</div>
+            </div>
+          ) : batchProps ? (
+            <div className="panel">
+              <div className="panel-header">
+                <h3 className="panel-title">批次編輯道具清單</h3>
+                <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                  修改完成後請點擊上方「全部儲存變更」
+                </span>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>道具名稱 *</th>
+                      <th>分類</th>
+                      <th>總數量</th>
+                      <th>存放位置</th>
+                      <th>備註</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {batchProps.map((p, idx) => (
+                      <tr key={p.id}>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ minWidth: 160 }}
+                            value={p.name}
+                            onChange={(e) => {
+                              const next = [...batchProps];
+                              next[idx] = { ...next[idx], name: e.target.value };
+                              setBatchProps(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ width: 110 }}
+                            value={p.category}
+                            onChange={(e) => {
+                              const next = [...batchProps];
+                              next[idx] = { ...next[idx], category: e.target.value };
+                              setBatchProps(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input mono"
+                            type="number"
+                            min={1}
+                            style={{ width: 85 }}
+                            value={p.total_quantity}
+                            onChange={(e) => {
+                              const next = [...batchProps];
+                              next[idx] = { ...next[idx], total_quantity: Number(e.target.value) };
+                              setBatchProps(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ minWidth: 120 }}
+                            value={p.storage_location}
+                            onChange={(e) => {
+                              const next = [...batchProps];
+                              next[idx] = { ...next[idx], storage_location: e.target.value };
+                              setBatchProps(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ minWidth: 160 }}
+                            value={p.notes}
+                            onChange={(e) => {
+                              const next = [...batchProps];
+                              next[idx] = { ...next[idx], notes: e.target.value };
+                              setBatchProps(next);
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ) : (
             snapshot.props.map((prop) => {
@@ -290,7 +511,7 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
                       )}
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <div className="mono" style={{ fontSize: 13 }}>
                         可用 <strong>{prop.available_quantity}</strong> / 總數 {prop.total_quantity}
                         {prop.outstanding_quantity > 0 && (
@@ -299,23 +520,37 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
                           </span>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        id={`btn-checkout-prop-${prop.id}`}
-                        className="btn btn-primary btn-sm"
-                        disabled={prop.available_quantity <= 0}
-                        onClick={() => openCheckoutModal(prop)}
-                      >
-                        <ArrowUpRight size={14} /> 登記借出
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-icon"
-                        title="刪除道具"
-                        onClick={() => handleDeleteProp(prop)}
-                      >
-                        <Trash2 size={15} />
-                      </button>
+                      {!readOnly && (
+                        <>
+                          <button
+                            type="button"
+                            id={`btn-checkout-prop-${prop.id}`}
+                            className="btn btn-primary btn-sm"
+                            disabled={prop.available_quantity <= 0}
+                            onClick={() => openCheckoutModal(prop)}
+                          >
+                            <ArrowUpRight size={14} /> 登記借出
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            title="編輯道具"
+                            aria-label={`編輯 ${prop.name}`}
+                            onClick={() => openEditProp(prop)}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            title="刪除道具"
+                            aria-label={`刪除 ${prop.name}`}
+                            onClick={() => handleDeleteProp(prop)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -329,7 +564,7 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
                             <th>已歸還／借出</th>
                             <th>清點狀態</th>
                             <th>備註／清點人</th>
-                            <th style={{ textAlign: 'right' }}>繳回清點操作</th>
+                            {!readOnly && <th style={{ textAlign: 'right' }}>繳回清點操作</th>}
                           </tr>
                         </thead>
                         <tbody>
@@ -368,25 +603,27 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
                                   </div>
                                 )}
                               </td>
-                              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                {co.status !== 'returned' && (
+                              {!readOnly && (
+                                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                  {co.status !== 'returned' && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-ok btn-sm"
+                                      style={{ marginRight: 6 }}
+                                      onClick={() => handleQuickFullReturn(prop, co)}
+                                    >
+                                      <ClipboardCheck size={14} /> 全數繳回
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
-                                    className="btn btn-ok btn-sm"
-                                    style={{ marginRight: 6 }}
-                                    onClick={() => handleQuickFullReturn(prop, co)}
+                                    className="btn btn-secondary btn-sm"
+                                    onClick={() => openReturnModal(prop, co)}
                                   >
-                                    <ClipboardCheck size={14} /> 全數繳回
+                                    詳細清點
                                   </button>
-                                )}
-                                <button
-                                  type="button"
-                                  className="btn btn-secondary btn-sm"
-                                  onClick={() => openReturnModal(prop, co)}
-                                >
-                                  詳細清點
-                                </button>
-                              </td>
+                                </td>
+                              )}
                             </tr>
                           ))}
                         </tbody>
@@ -423,7 +660,7 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
                     <th>未歸還數量</th>
                     <th>目前狀態</th>
                     <th>備註</th>
-                    <th style={{ textAlign: 'right' }}>清點確認</th>
+                    {!readOnly && <th style={{ textAlign: 'right' }}>清點確認</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -460,23 +697,25 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
                         </span>
                       </td>
                       <td style={{ fontSize: 12.5 }}>{checkout.condition_note || '—'}</td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <button
-                          type="button"
-                          className="btn btn-ok btn-sm"
-                          style={{ marginRight: 6 }}
-                          onClick={() => handleQuickFullReturn(prop, checkout)}
-                        >
-                          一鍵全數繳回
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => openReturnModal(prop, checkout)}
-                        >
-                          部分／異常清點
-                        </button>
-                      </td>
+                      {!readOnly && (
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-ok btn-sm"
+                            style={{ marginRight: 6 }}
+                            onClick={() => handleQuickFullReturn(prop, checkout)}
+                          >
+                            一鍵全數繳回
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => openReturnModal(prop, checkout)}
+                          >
+                            部分／異常清點
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -574,6 +813,104 @@ export function PropsView({ snapshot, identity, flashKeys, onNotify }: PropsView
                 </button>
                 <button type="submit" className="btn btn-primary">
                   新增道具
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edit Prop */}
+      {editingProp && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h3>編輯演習道具 — {editingProp.name}</h3>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setEditingProp(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateProp}>
+              <div className="modal-body form-grid">
+                <div className="field-group full">
+                  <label className="field-label" htmlFor="edit-prop-name">
+                    道具名稱 *
+                  </label>
+                  <input
+                    id="edit-prop-name"
+                    className="input"
+                    value={editingProp.name}
+                    onChange={(e) => setEditingProp({ ...editingProp, name: e.target.value })}
+                    required
+                    autoFocus
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="edit-prop-cat">
+                    分類
+                  </label>
+                  <input
+                    id="edit-prop-cat"
+                    className="input"
+                    value={editingProp.category}
+                    onChange={(e) => setEditingProp({ ...editingProp, category: e.target.value })}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="edit-prop-qty">
+                    總數量 *
+                  </label>
+                  <input
+                    id="edit-prop-qty"
+                    className="input mono"
+                    type="number"
+                    min={1}
+                    value={editingProp.total_quantity}
+                    onChange={(e) =>
+                      setEditingProp({ ...editingProp, total_quantity: Number(e.target.value) })
+                    }
+                    required
+                  />
+                </div>
+                <div className="field-group full">
+                  <label className="field-label" htmlFor="edit-prop-loc">
+                    存放位置／保管櫃
+                  </label>
+                  <input
+                    id="edit-prop-loc"
+                    className="input"
+                    value={editingProp.storage_location}
+                    onChange={(e) =>
+                      setEditingProp({ ...editingProp, storage_location: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="field-group full">
+                  <label className="field-label" htmlFor="edit-prop-notes">
+                    注意事項／配件備註
+                  </label>
+                  <textarea
+                    id="edit-prop-notes"
+                    className="textarea"
+                    value={editingProp.notes}
+                    onChange={(e) => setEditingProp({ ...editingProp, notes: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setEditingProp(null)}
+                >
+                  取消
+                </button>
+                <button type="submit" id="btn-save-edit-prop" className="btn btn-primary">
+                  儲存修改
                 </button>
               </div>
             </form>

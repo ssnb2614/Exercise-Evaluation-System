@@ -18,6 +18,7 @@ interface FieldInstructorViewProps {
   snapshot: ProjectSnapshot;
   identity: ActorIdentity;
   flashKeys: Set<string>;
+  readOnly?: boolean;
   onNotify: (msg: string, tone?: 'ok' | 'error' | 'info') => void;
 }
 
@@ -25,6 +26,7 @@ export function FieldInstructorView({
   snapshot,
   identity,
   flashKeys,
+  readOnly = false,
   onNotify,
 }: FieldInstructorViewProps) {
   const [selectedSceneId, setSelectedSceneId] = useState<number>(
@@ -77,6 +79,10 @@ export function FieldInstructorView({
   }, [activeScene, selectedUnitId]);
 
   const handleSetReadiness = async (status: ReadinessStatus) => {
+    if (readOnly) {
+      onNotify('訪客唯讀模式無法回報狀態', 'info');
+      return;
+    }
     if (!activeScene || selectedUnitId === 'all') return;
     try {
       await api.updateReadiness(
@@ -92,6 +98,10 @@ export function FieldInstructorView({
   };
 
   const handleTapStatus = async (item: ChecklistItem, targetStatus: ChecklistStatus) => {
+    if (readOnly) {
+      onNotify('訪客唯讀模式無法勾選或通報異常', 'info');
+      return;
+    }
     if (targetStatus === 'issue') {
       setIssueDraft({ item, note: item.note || '' });
       return;
