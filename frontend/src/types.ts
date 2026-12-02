@@ -51,11 +51,14 @@ export interface ProjectDetail {
   updated_at: string;
 }
 
+export type UnitGroupType = 'white' | 'red' | 'blue';
+
 export interface ParticipatingUnit {
   id: number;
   project_id: number;
   name: string;
   code: string;
+  group_type?: UnitGroupType;
   contact_name: string;
   controller_ids?: number[];
   color_tag: string;
@@ -239,6 +242,18 @@ export const PROP_CHECKOUT_LABELS: Record<PropCheckoutStatus, string> = {
   partial_returned: '部分歸還',
   returned: '已繳回清點',
   damaged_or_lost: '損壞／遺失',
+};
+
+export const UNIT_GROUP_LABELS: Record<UnitGroupType, string> = {
+  white: 'White（場控組・常駐）',
+  red: 'Red（紅軍／狀況組）',
+  blue: 'Blue（藍軍／參演組）',
+};
+
+export const UNIT_GROUP_SHORT: Record<UnitGroupType, string> = {
+  white: 'White 常駐',
+  red: 'Red',
+  blue: 'Blue',
 };
 
 export const UNIT_COLOR_PRESETS = [

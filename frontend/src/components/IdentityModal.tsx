@@ -161,7 +161,7 @@ export function IdentityModal({
 
               <div className="field-group">
                 <label className="field-label" htmlFor="select-actor-unit">
-                  負責單位／組別
+                  所屬演習編組
                 </label>
                 <select
                   id="select-actor-unit"

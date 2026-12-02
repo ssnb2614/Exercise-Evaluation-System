@@ -71,3 +71,11 @@ async def init_db() -> None:
             )
         except Exception:
             pass
+        try:
+            await conn.execute(
+                text(
+                    "ALTER TABLE participating_units ADD COLUMN group_type VARCHAR(16) NOT NULL DEFAULT 'blue'"
+                )
+            )
+        except Exception:
+            pass

@@ -204,11 +204,12 @@ export function CommandCenterView({
   };
 
   const getSceneUnits = (_sceneId: number, unitIds?: number[]) => {
+    const activeUnits = snapshot.units.filter((u) => u.group_type !== 'white');
     if (unitIds && unitIds.length > 0) {
       const set = new Set(unitIds);
-      return snapshot.units.filter((u) => set.has(u.id));
+      return activeUnits.filter((u) => set.has(u.id));
     }
-    return snapshot.units;
+    return activeUnits;
   };
 
   const isSceneAllReady = (sceneId: number, unitIds?: number[]) => {

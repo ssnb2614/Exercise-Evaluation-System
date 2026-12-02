@@ -91,10 +91,14 @@ class ProjectOut(BaseModel):
     updated_at: datetime
 
 
+UnitGroupType = Literal["white", "red", "blue"]
+
+
 # --- Participating Unit ---
 class UnitCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     code: str = ""
+    group_type: UnitGroupType = "blue"
     contact_name: str = ""
     controller_ids: list[int] = Field(default_factory=list)
     color_tag: str = "#1e40af"
@@ -107,6 +111,7 @@ class UnitCreate(BaseModel):
 class UnitUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     code: str | None = None
+    group_type: UnitGroupType | None = None
     contact_name: str | None = None
     controller_ids: list[int] | None = None
     color_tag: str | None = None
@@ -123,6 +128,7 @@ class UnitOut(BaseModel):
     project_id: int
     name: str
     code: str
+    group_type: str = "blue"
     contact_name: str
     controller_ids: list[int] = []
     color_tag: str

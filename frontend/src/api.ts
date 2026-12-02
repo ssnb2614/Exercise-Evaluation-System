@@ -139,6 +139,7 @@ export const api = {
     body: {
       name: string;
       code: string;
+      group_type?: 'white' | 'red' | 'blue';
       contact_name: string;
       controller_ids?: number[];
       color_tag: string;
@@ -162,6 +163,7 @@ export const api = {
     body: Partial<{
       name: string;
       code: string;
+      group_type: 'white' | 'red' | 'blue';
       contact_name: string;
       controller_ids: number[];
       color_tag: string;
@@ -188,6 +190,7 @@ export const api = {
       id: number;
       name: string;
       code: string;
+      group_type: 'white' | 'red' | 'blue';
       contact_name: string;
       controller_ids: number[];
       color_tag: string;
@@ -206,6 +209,7 @@ export const api = {
           body: JSON.stringify({
             name: item.name,
             code: item.code,
+            group_type: item.group_type,
             contact_name: item.contact_name,
             controller_ids: item.controller_ids,
             color_tag: item.color_tag,

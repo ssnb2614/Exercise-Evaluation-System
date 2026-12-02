@@ -16,6 +16,8 @@ import { api } from '../api';
 import {
   ROLE_LABELS,
   UNIT_COLOR_PRESETS,
+  UNIT_GROUP_LABELS,
+  UNIT_GROUP_SHORT,
   formatPlannedRange,
   type ActorIdentity,
   type ChecklistItem,
@@ -25,6 +27,7 @@ import {
   type SceneItem,
   type StaffMember,
   type StaffRole,
+  type UnitGroupType,
 } from '../types';
 
 interface SetupViewProps {
@@ -72,6 +75,7 @@ export function SetupView({
   // Unit form
   const [uName, setUName] = useState('');
   const [uCode, setUCode] = useState('');
+  const [uGroupType, setUGroupType] = useState<UnitGroupType>('blue');
   const [uContact, setUContact] = useState('');
   const [uControllerIds, setUControllerIds] = useState<number[]>([]);
   const [uColor, setUColor] = useState(UNIT_COLOR_PRESETS[0]);
@@ -80,6 +84,7 @@ export function SetupView({
     id: number;
     name: string;
     code: string;
+    group_type: UnitGroupType;
     contact_name: string;
     controller_ids: number[];
     color_tag: string;
@@ -89,6 +94,7 @@ export function SetupView({
     id: number;
     name: string;
     code: string;
+    group_type: UnitGroupType;
     contact_name: string;
     controller_ids: number[];
     color_tag: string;
@@ -215,8 +221,9 @@ export function SetupView({
         {
           name: uName.trim(),
           code: uCode.trim(),
+          group_type: uGroupType,
           contact_name: uContact.trim(),
-          controller_ids: uControllerIds,
+          controller_ids: uGroupType === 'white' ? [] : uControllerIds,
           color_tag: uColor,
           notes: uNotes.trim(),
         },
@@ -224,13 +231,14 @@ export function SetupView({
       );
       setUName('');
       setUCode('');
+      setUGroupType('blue');
       setUContact('');
       setUControllerIds([]);
       setUNotes('');
       await onRefresh();
-      onNotify('已新增參演單位（各場景準備燈號已自動建立）', 'ok');
+      onNotify('已新增演習編組', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '新增單位失敗', 'error');
+      onNotify(err instanceof Error ? err.message : '新增編組失敗', 'error');
     }
   };
 
@@ -240,6 +248,7 @@ export function SetupView({
       id: u.id,
       name: u.name,
       code: u.code,
+      group_type: (u.group_type as UnitGroupType) || 'blue',
       contact_name: u.contact_name,
       controller_ids: u.controller_ids || [],
       color_tag: u.color_tag,
@@ -256,8 +265,9 @@ export function SetupView({
         {
           name: editingUnit.name.trim(),
           code: editingUnit.code.trim(),
+          group_type: editingUnit.group_type,
           contact_name: editingUnit.contact_name.trim(),
-          controller_ids: editingUnit.controller_ids,
+          controller_ids: editingUnit.group_type === 'white' ? [] : editingUnit.controller_ids,
           color_tag: editingUnit.color_tag,
           notes: editingUnit.notes.trim(),
         },
@@ -265,9 +275,9 @@ export function SetupView({
       );
       setEditingUnit(null);
       await onRefresh();
-      onNotify('已更新參演單位資料', 'ok');
+      onNotify('已更新演習編組資料', 'ok');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : '更新單位失敗', 'error');
+      onNotify(err instanceof Error ? err.message : '更新編組失敗', 'error');
     }
   };
 
@@ -278,6 +288,7 @@ export function SetupView({
         id: u.id,
         name: u.name,
         code: u.code,
+        group_type: (u.group_type as UnitGroupType) || 'blue',
         contact_name: u.contact_name,
         controller_ids: u.controller_ids || [],
         color_tag: u.color_tag,
@@ -670,7 +681,7 @@ export function SetupView({
           onClick={() => setSubTab('units')}
         >
           <Building2 size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} />
-          參演單位（{snapshot.units.length}）
+          演習編組（{snapshot.units.length}）
         </button>
         <button
           type="button"
@@ -826,12 +837,33 @@ export function SetupView({
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 380px) minmax(0, 1fr)', gap: 18, alignItems: 'start' }}>
           <section className="panel">
             <div className="panel-header">
-              <h2 className="panel-title">新增參演單位</h2>
+              <h2 className="panel-title">新增演習編組</h2>
             </div>
             <form className="panel-body" onSubmit={handleAddUnit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="field-group">
+                <label className="field-label" htmlFor="unit-group-select">
+                  編組類別 *
+                </label>
+                <select
+                  id="unit-group-select"
+                  className="select"
+                  value={uGroupType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as UnitGroupType;
+                    setUGroupType(nextType);
+                    if (nextType === 'white') setUControllerIds([]);
+                  }}
+                >
+                  {(Object.keys(UNIT_GROUP_LABELS) as UnitGroupType[]).map((gt) => (
+                    <option key={gt} value={gt}>
+                      {UNIT_GROUP_LABELS[gt]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field-group">
                 <label className="field-label" htmlFor="unit-name-input">
-                  單位／組別名稱 *
+                  編組／單位名稱 *
                 </label>
                 <input
                   id="unit-name-input"
@@ -868,33 +900,47 @@ export function SetupView({
                   />
                 </div>
               </div>
-              <div className="field-group">
-                <span className="field-label">場控負責（從工作人員名冊複選）</span>
-                {snapshot.staff.length === 0 ? (
-                  <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                    尚未建立工作人員名冊，請先至「工作人員名冊」新增後即可選取。
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {snapshot.staff.map((m) => {
-                      const selected = uControllerIds.includes(m.id);
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
-                          onClick={() =>
-                            setUControllerIds(toggleControllerId(uControllerIds, m.id))
-                          }
-                        >
-                          {selected ? '✓ ' : ''}
-                          {m.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              {uGroupType === 'white' ? (
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--ink-secondary)',
+                    background: 'var(--surface-2)',
+                    padding: '8px 10px',
+                    borderRadius: 'var(--radius-md)',
+                  }}
+                >
+                  White（場控組）為常駐單位，無需設定「場控負責」。
+                </div>
+              ) : (
+                <div className="field-group">
+                  <span className="field-label">場控負責（從工作人員名冊複選）</span>
+                  {snapshot.staff.length === 0 ? (
+                    <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                      尚未建立工作人員名冊，請先至「工作人員名冊」新增後即可選取。
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {snapshot.staff.map((m) => {
+                        const selected = uControllerIds.includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                            onClick={() =>
+                              setUControllerIds(toggleControllerId(uControllerIds, m.id))
+                            }
+                          >
+                            {selected ? '✓ ' : ''}
+                            {m.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="field-group">
                 <span className="field-label">代表色標</span>
                 <div className="color-swatches">
@@ -923,7 +969,7 @@ export function SetupView({
                 />
               </div>
               <button type="submit" id="btn-add-unit" className="btn btn-primary" disabled={readOnly}>
-                <Plus size={15} /> 加入參演單位
+                <Plus size={15} /> 加入演習編組
               </button>
             </form>
           </section>
@@ -931,7 +977,7 @@ export function SetupView({
           <section className="panel">
             <div className="panel-header">
               <div>
-                <h2 className="panel-title">已設定參演單位清單</h2>
+                <h2 className="panel-title">已設定演習編組清單</h2>
                 {!readOnly && !batchUnits && (
                   <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
                     點擊任一列即可單筆修改，或點右側「批次編輯」一次修改全部
@@ -975,7 +1021,8 @@ export function SetupView({
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>單位名稱</th>
+                    <th>類別</th>
+                    <th>編組名稱</th>
                     <th>代碼</th>
                     <th>帶隊官</th>
                     <th>場控負責</th>
@@ -988,13 +1035,37 @@ export function SetupView({
                 <tbody>
                   {snapshot.units.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="empty-state">
-                        尚未新增參演單位
+                      <td colSpan={7} className="empty-state">
+                        尚未新增演習編組
                       </td>
                     </tr>
                   ) : batchUnits ? (
                     batchUnits.map((u, idx) => (
                       <tr key={u.id}>
+                        <td>
+                          <select
+                            className="select"
+                            style={{ minWidth: 115 }}
+                            value={u.group_type}
+                            onChange={(e) => {
+                              const nextType = e.target.value as UnitGroupType;
+                              const next = [...batchUnits];
+                              next[idx] = {
+                                ...next[idx],
+                                group_type: nextType,
+                                controller_ids: nextType === 'white' ? [] : next[idx].controller_ids,
+                              };
+                              setBatchUnits(next);
+                            }}
+                            aria-label="編組類別"
+                          >
+                            {(Object.keys(UNIT_GROUP_SHORT) as UnitGroupType[]).map((gt) => (
+                              <option key={gt} value={gt}>
+                                {UNIT_GROUP_SHORT[gt]}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
                         <td>
                           <input
                             className="input"
@@ -1005,7 +1076,7 @@ export function SetupView({
                               next[idx] = { ...next[idx], name: e.target.value };
                               setBatchUnits(next);
                             }}
-                            aria-label="單位名稱"
+                            aria-label="編組名稱"
                           />
                         </td>
                         <td>
@@ -1035,7 +1106,11 @@ export function SetupView({
                           />
                         </td>
                         <td style={{ minWidth: 180 }}>
-                          {snapshot.staff.length === 0 ? (
+                          {u.group_type === 'white' ? (
+                            <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                              常駐（無此項目）
+                            </span>
+                          ) : snapshot.staff.length === 0 ? (
                             <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>無人員</span>
                           ) : (
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -1099,15 +1174,28 @@ export function SetupView({
                     ))
                   ) : (
                     snapshot.units.map((u) => {
-                      const controllers = (u.controller_ids || [])
-                        .map((id) => staffMap.get(id)?.name)
-                        .filter(Boolean);
+                      const gt: UnitGroupType = u.group_type || 'blue';
+                      const controllers =
+                        gt === 'white'
+                          ? []
+                          : (u.controller_ids || [])
+                              .map((id) => staffMap.get(id)?.name)
+                              .filter(Boolean);
+                      const groupBadgeClass =
+                        gt === 'white'
+                          ? 'badge badge-neutral'
+                          : gt === 'red'
+                          ? 'badge badge-danger'
+                          : 'badge badge-brand';
                       return (
                         <tr
                           key={u.id}
                           style={{ cursor: readOnly ? 'default' : 'pointer' }}
                           onClick={() => !readOnly && openEditUnit(u)}
                         >
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <span className={groupBadgeClass}>{UNIT_GROUP_SHORT[gt]}</span>
+                          </td>
                           <td>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
                               <span className="unit-dot" style={{ background: u.color_tag }} />
@@ -1117,7 +1205,11 @@ export function SetupView({
                           <td className="mono">{u.code || '—'}</td>
                           <td>{u.contact_name || '—'}</td>
                           <td>
-                            {controllers.length > 0 ? (
+                            {gt === 'white' ? (
+                              <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                                常駐（無此項目）
+                              </span>
+                            ) : controllers.length > 0 ? (
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                                 {controllers.map((name, i) => (
                                   <span key={i} className="badge badge-brand">
@@ -1168,7 +1260,7 @@ export function SetupView({
             <div className="modal-backdrop" role="dialog" aria-modal="true">
               <div className="modal-card" style={{ maxWidth: 500 }}>
                 <div className="modal-header">
-                  <h3>編輯參演單位 — {editingUnit.name}</h3>
+                  <h3>編輯演習編組 — {editingUnit.name}</h3>
                   <button
                     type="button"
                     className="btn btn-ghost btn-icon"
@@ -1181,8 +1273,32 @@ export function SetupView({
                 <form onSubmit={handleUpdateUnit}>
                   <div className="modal-body form-grid">
                     <div className="field-group full">
+                      <label className="field-label" htmlFor="edit-unit-group">
+                        編組類別 *
+                      </label>
+                      <select
+                        id="edit-unit-group"
+                        className="select"
+                        value={editingUnit.group_type}
+                        onChange={(e) => {
+                          const nextType = e.target.value as UnitGroupType;
+                          setEditingUnit({
+                            ...editingUnit,
+                            group_type: nextType,
+                            controller_ids: nextType === 'white' ? [] : editingUnit.controller_ids,
+                          });
+                        }}
+                      >
+                        {(Object.keys(UNIT_GROUP_LABELS) as UnitGroupType[]).map((gt) => (
+                          <option key={gt} value={gt}>
+                            {UNIT_GROUP_LABELS[gt]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field-group full">
                       <label className="field-label" htmlFor="edit-unit-name">
-                        單位／組別名稱 *
+                        編組／單位名稱 *
                       </label>
                       <input
                         id="edit-unit-name"
@@ -1224,39 +1340,54 @@ export function SetupView({
                         }
                       />
                     </div>
-                    <div className="field-group full">
-                      <span className="field-label">場控負責（從工作人員名冊複選）</span>
-                      {snapshot.staff.length === 0 ? (
-                        <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                          尚未建立工作人員名冊
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          {snapshot.staff.map((m) => {
-                            const selected = editingUnit.controller_ids.includes(m.id);
-                            return (
-                              <button
-                                key={m.id}
-                                type="button"
-                                className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
-                                onClick={() =>
-                                  setEditingUnit({
-                                    ...editingUnit,
-                                    controller_ids: toggleControllerId(
-                                      editingUnit.controller_ids,
-                                      m.id
-                                    ),
-                                  })
-                                }
-                              >
-                                {selected ? '✓ ' : ''}
-                                {m.name}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
+                    {editingUnit.group_type === 'white' ? (
+                      <div
+                        className="field-group full"
+                        style={{
+                          fontSize: 12.5,
+                          color: 'var(--ink-secondary)',
+                          background: 'var(--surface-2)',
+                          padding: '8px 10px',
+                          borderRadius: 'var(--radius-md)',
+                        }}
+                      >
+                        White（場控組）為常駐單位，無需設定「場控負責」。
+                      </div>
+                    ) : (
+                      <div className="field-group full">
+                        <span className="field-label">場控負責（從工作人員名冊複選）</span>
+                        {snapshot.staff.length === 0 ? (
+                          <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                            尚未建立工作人員名冊
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {snapshot.staff.map((m) => {
+                              const selected = editingUnit.controller_ids.includes(m.id);
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                                  onClick={() =>
+                                    setEditingUnit({
+                                      ...editingUnit,
+                                      controller_ids: toggleControllerId(
+                                        editingUnit.controller_ids,
+                                        m.id
+                                      ),
+                                    })
+                                  }
+                                >
+                                  {selected ? '✓ ' : ''}
+                                  {m.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="field-group full">
                       <span className="field-label">代表色標</span>
                       <div className="color-swatches">
@@ -1794,28 +1925,30 @@ export function SetupView({
                   </div>
                   <div className="field-group full">
                     <span className="field-label">
-                      本場參演單位（勾選後將自動帶入各單位的「準備」稽核項目；未勾選則預設全體參演）
+                      本場參演編組（僅列出紅軍／藍軍，勾選後將自動帶入「準備」稽核項目；未勾選則預設全體紅藍編組參演）
                     </span>
-                    {snapshot.units.length === 0 ? (
+                    {snapshot.units.filter((u) => u.group_type !== 'white').length === 0 ? (
                       <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                        尚未建立參演單位
+                        尚未建立紅軍或藍軍演習編組
                       </div>
                     ) : (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {snapshot.units.map((u) => {
-                          const selected = scUnitIds.includes(u.id);
-                          return (
-                            <button
-                              key={u.id}
-                              type="button"
-                              className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
-                              onClick={() => setScUnitIds(toggleControllerId(scUnitIds, u.id))}
-                            >
-                              {selected ? '✓ ' : ''}
-                              {u.name}
-                            </button>
-                          );
-                        })}
+                        {snapshot.units
+                          .filter((u) => u.group_type !== 'white')
+                          .map((u) => {
+                            const selected = scUnitIds.includes(u.id);
+                            return (
+                              <button
+                                key={u.id}
+                                type="button"
+                                className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                                onClick={() => setScUnitIds(toggleControllerId(scUnitIds, u.id))}
+                              >
+                                {selected ? '✓ ' : ''}
+                                {u.name}
+                              </button>
+                            );
+                          })}
                       </div>
                     )}
                   </div>
@@ -1892,7 +2025,7 @@ export function SetupView({
                     <tr>
                       <th>順序</th>
                       <th>場景名稱 *</th>
-                      <th>本場參演單位</th>
+                      <th>本場參演編組</th>
                       <th>預計開始</th>
                       <th>預計結束</th>
                       <th>場景說明</th>
@@ -1929,31 +2062,33 @@ export function SetupView({
                         </td>
                         <td style={{ minWidth: 180 }}>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                            {snapshot.units.map((u) => {
-                              const selected = sc.participating_unit_ids.includes(u.id);
-                              return (
-                                <button
-                                  key={u.id}
-                                  type="button"
-                                  className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
-                                  style={{ padding: '2px 7px', fontSize: 11.5 }}
-                                  onClick={() => {
-                                    const next = [...batchScenes];
-                                    next[idx] = {
-                                      ...next[idx],
-                                      participating_unit_ids: toggleControllerId(
-                                        sc.participating_unit_ids,
-                                        u.id
-                                      ),
-                                    };
-                                    setBatchScenes(next);
-                                  }}
-                                >
-                                  {selected ? '✓ ' : ''}
-                                  {u.name}
-                                </button>
-                              );
-                            })}
+                            {snapshot.units
+                              .filter((u) => u.group_type !== 'white')
+                              .map((u) => {
+                                const selected = sc.participating_unit_ids.includes(u.id);
+                                return (
+                                  <button
+                                    key={u.id}
+                                    type="button"
+                                    className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                                    style={{ padding: '2px 7px', fontSize: 11.5 }}
+                                    onClick={() => {
+                                      const next = [...batchScenes];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        participating_unit_ids: toggleControllerId(
+                                          sc.participating_unit_ids,
+                                          u.id
+                                        ),
+                                      };
+                                      setBatchScenes(next);
+                                    }}
+                                  >
+                                    {selected ? '✓ ' : ''}
+                                    {u.name}
+                                  </button>
+                                );
+                              })}
                           </div>
                         </td>
                         <td>
@@ -2004,8 +2139,10 @@ export function SetupView({
               const isOpen = expandedSceneId === sc.id;
               const sceneUnits =
                 sc.participating_unit_ids && sc.participating_unit_ids.length > 0
-                  ? snapshot.units.filter((u) => sc.participating_unit_ids!.includes(u.id))
-                  : snapshot.units;
+                  ? snapshot.units.filter(
+                      (u) => u.group_type !== 'white' && sc.participating_unit_ids!.includes(u.id)
+                    )
+                  : snapshot.units.filter((u) => u.group_type !== 'white');
               return (
                 <section key={sc.id} className="panel">
                   <div
@@ -2085,11 +2222,11 @@ export function SetupView({
                       }}
                     >
                       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ok)' }}>
-                        自動帶入之「準備」稽核項目（依本場參演單位產生）：
+                        自動帶入之「準備」稽核項目（依本場參演編組產生）：
                       </div>
                       {sceneUnits.length === 0 ? (
                         <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
-                          尚未設定參演單位
+                          尚未設定紅藍演習編組
                         </div>
                       ) : (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -2529,36 +2666,38 @@ export function SetupView({
                     </div>
                     <div className="field-group full">
                       <span className="field-label">
-                        本場參演單位（勾選後自動帶入「準備」稽核項目；未勾選預設全體）
+                        本場參演編組（僅列出紅軍／藍軍，勾選後自動帶入「準備」稽核項目；未勾選預設全體紅藍編組）
                       </span>
-                      {snapshot.units.length === 0 ? (
+                      {snapshot.units.filter((u) => u.group_type !== 'white').length === 0 ? (
                         <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                          尚未建立參演單位
+                          尚未建立紅軍或藍軍演習編組
                         </div>
                       ) : (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          {snapshot.units.map((u) => {
-                            const selected = editingScene.participating_unit_ids.includes(u.id);
-                            return (
-                              <button
-                                key={u.id}
-                                type="button"
-                                className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
-                                onClick={() =>
-                                  setEditingScene({
-                                    ...editingScene,
-                                    participating_unit_ids: toggleControllerId(
-                                      editingScene.participating_unit_ids,
-                                      u.id
-                                    ),
-                                  })
-                                }
-                              >
-                                {selected ? '✓ ' : ''}
-                                {u.name}
-                              </button>
-                            );
-                          })}
+                          {snapshot.units
+                            .filter((u) => u.group_type !== 'white')
+                            .map((u) => {
+                              const selected = editingScene.participating_unit_ids.includes(u.id);
+                              return (
+                                <button
+                                  key={u.id}
+                                  type="button"
+                                  className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                                  onClick={() =>
+                                    setEditingScene({
+                                      ...editingScene,
+                                      participating_unit_ids: toggleControllerId(
+                                        editingScene.participating_unit_ids,
+                                        u.id
+                                      ),
+                                    })
+                                  }
+                                >
+                                  {selected ? '✓ ' : ''}
+                                  {u.name}
+                                </button>
+                              );
+                            })}
                         </div>
                       )}
                     </div>

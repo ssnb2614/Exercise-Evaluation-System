@@ -78,11 +78,12 @@ export function FieldInstructorView({
 
   const sceneParticipatingUnits = useMemo(() => {
     if (!activeScene) return [];
+    const nonWhite = snapshot.units.filter((u) => u.group_type !== 'white');
     if (activeScene.participating_unit_ids && activeScene.participating_unit_ids.length > 0) {
       const set = new Set(activeScene.participating_unit_ids);
-      return snapshot.units.filter((u) => set.has(u.id));
+      return nonWhite.filter((u) => set.has(u.id));
     }
-    return snapshot.units;
+    return nonWhite;
   }, [activeScene, snapshot.units]);
 
   const displayedReadinessUnits = useMemo(() => {

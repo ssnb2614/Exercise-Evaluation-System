@@ -259,7 +259,7 @@ export function ProjectListPage({ onOpenProject }: ProjectListPageProps) {
 
                     <div className="project-stats-row">
                       <span>場景 {p.scene_count} 個</span>
-                      <span>參演單位 {p.unit_count} 組</span>
+                      <span>演習編組 {p.unit_count} 組</span>
                       {p.issue_count > 0 && (
                         <span className="badge badge-danger">
                           <AlertTriangle size={12} /> {p.issue_count} 項異常

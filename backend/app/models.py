@@ -57,6 +57,7 @@ class ParticipatingUnit(Base):
     project_id: Mapped[int] = mapped_column(ForeignKey("exercise_projects.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     code: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    group_type: Mapped[str] = mapped_column(String(16), default="blue", nullable=False)
     contact_name: Mapped[str] = mapped_column(String(100), default="", nullable=False)
     controller_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     color_tag: Mapped[str] = mapped_column(String(32), default="#1e40af", nullable=False)

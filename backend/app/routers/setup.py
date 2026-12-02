@@ -80,8 +80,9 @@ async def create_unit(project_id: int, payload: UnitCreate, db: AsyncSession = D
         project_id=project_id,
         name=payload.name.strip(),
         code=payload.code.strip().upper(),
+        group_type=payload.group_type,
         contact_name=payload.contact_name.strip(),
-        controller_ids_json=json.dumps(payload.controller_ids or []),
+        controller_ids_json=json.dumps([] if payload.group_type == "white" else (payload.controller_ids or [])),
         color_tag=payload.color_tag.strip() or "#1e40af",
         notes=payload.notes.strip(),
         sort_order=payload.sort_order if payload.sort_order > 0 else max_order + 1,
@@ -95,13 +96,13 @@ async def create_unit(project_id: int, payload: UnitCreate, db: AsyncSession = D
         payload.actor_name,
         payload.actor_role,
         "unit.created",
-        f"新增參演單位「{unit.name}」",
+        f"新增演習編組「{unit.name}」",
     )
     await db.commit()
     await db.refresh(unit)
 
     out = UnitOut.model_validate(unit)
-    out.controller_ids = list(payload.controller_ids or [])
+    out.controller_ids = [] if unit.group_type == "white" else list(payload.controller_ids or [])
     await room_manager.broadcast(
         project_id,
         "setup.updated",
@@ -119,7 +120,7 @@ async def create_unit(project_id: int, payload: UnitCreate, db: AsyncSession = D
 async def update_unit(unit_id: int, payload: UnitUpdate, db: AsyncSession = Depends(get_db)):
     unit = await db.get(ParticipatingUnit, unit_id)
     if not unit:
-        raise HTTPException(status_code=404, detail="找不到參演單位")
+        raise HTTPException(status_code=404, detail="找不到演習編組")
 
     fields = payload.model_dump(exclude_unset=True, exclude={"actor_name", "actor_role"})
     for key, val in fields.items():
@@ -131,6 +132,8 @@ async def update_unit(unit_id: int, payload: UnitUpdate, db: AsyncSession = Depe
             setattr(unit, key, val.strip())
         else:
             setattr(unit, key, val)
+    if unit.group_type == "white":
+        unit.controller_ids_json = "[]"
 
     activity = await record_activity(
         db,
