@@ -73,6 +73,7 @@ export function SetupView({
   const [uName, setUName] = useState('');
   const [uCode, setUCode] = useState('');
   const [uContact, setUContact] = useState('');
+  const [uControllerIds, setUControllerIds] = useState<number[]>([]);
   const [uColor, setUColor] = useState(UNIT_COLOR_PRESETS[0]);
   const [uNotes, setUNotes] = useState('');
   const [editingUnit, setEditingUnit] = useState<{
@@ -80,6 +81,7 @@ export function SetupView({
     name: string;
     code: string;
     contact_name: string;
+    controller_ids: number[];
     color_tag: string;
     notes: string;
   } | null>(null);
@@ -88,6 +90,7 @@ export function SetupView({
     name: string;
     code: string;
     contact_name: string;
+    controller_ids: number[];
     color_tag: string;
     notes: string;
   }> | null>(null);
@@ -191,9 +194,18 @@ export function SetupView({
     }
   };
 
+  const staffMap = useMemo(() => {
+    const m = new Map<number, StaffMember>();
+    snapshot.staff.forEach((s) => m.set(s.id, s));
+    return m;
+  }, [snapshot.staff]);
+
+  const toggleControllerId = (list: number[], id: number): number[] =>
+    list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+
   const handleAddUnit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!uName.trim()) return;
+    if (readOnly || !uName.trim()) return;
     try {
       await api.createUnit(
         snapshot.project.id,
@@ -201,6 +213,7 @@ export function SetupView({
           name: uName.trim(),
           code: uCode.trim(),
           contact_name: uContact.trim(),
+          controller_ids: uControllerIds,
           color_tag: uColor,
           notes: uNotes.trim(),
         },
@@ -209,6 +222,7 @@ export function SetupView({
       setUName('');
       setUCode('');
       setUContact('');
+      setUControllerIds([]);
       setUNotes('');
       await onRefresh();
       onNotify('已新增參演單位（各場景準備燈號已自動建立）', 'ok');
@@ -218,11 +232,13 @@ export function SetupView({
   };
 
   const openEditUnit = (u: ParticipatingUnit) => {
+    if (readOnly) return;
     setEditingUnit({
       id: u.id,
       name: u.name,
       code: u.code,
       contact_name: u.contact_name,
+      controller_ids: u.controller_ids || [],
       color_tag: u.color_tag,
       notes: u.notes,
     });
@@ -230,7 +246,7 @@ export function SetupView({
 
   const handleUpdateUnit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingUnit || !editingUnit.name.trim()) return;
+    if (readOnly || !editingUnit || !editingUnit.name.trim()) return;
     try {
       await api.updateUnit(
         editingUnit.id,
@@ -238,6 +254,7 @@ export function SetupView({
           name: editingUnit.name.trim(),
           code: editingUnit.code.trim(),
           contact_name: editingUnit.contact_name.trim(),
+          controller_ids: editingUnit.controller_ids,
           color_tag: editingUnit.color_tag,
           notes: editingUnit.notes.trim(),
         },
@@ -252,12 +269,14 @@ export function SetupView({
   };
 
   const startBatchEditUnits = () => {
+    if (readOnly) return;
     setBatchUnits(
       snapshot.units.map((u) => ({
         id: u.id,
         name: u.name,
         code: u.code,
         contact_name: u.contact_name,
+        controller_ids: u.controller_ids || [],
         color_tag: u.color_tag,
         notes: u.notes,
       }))
@@ -830,7 +849,7 @@ export function SetupView({
                 </div>
                 <div className="field-group">
                   <label className="field-label" htmlFor="unit-contact-input">
-                    聯絡負責人
+                    帶隊官
                   </label>
                   <input
                     id="unit-contact-input"
@@ -840,6 +859,33 @@ export function SetupView({
                     onChange={(e) => setUContact(e.target.value)}
                   />
                 </div>
+              </div>
+              <div className="field-group">
+                <span className="field-label">場控負責（從工作人員名冊複選）</span>
+                {snapshot.staff.length === 0 ? (
+                  <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                    尚未建立工作人員名冊，請先至「工作人員名冊」新增後即可選取。
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {snapshot.staff.map((m) => {
+                      const selected = uControllerIds.includes(m.id);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() =>
+                            setUControllerIds(toggleControllerId(uControllerIds, m.id))
+                          }
+                        >
+                          {selected ? '✓ ' : ''}
+                          {m.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               <div className="field-group">
                 <span className="field-label">代表色標</span>
@@ -868,7 +914,7 @@ export function SetupView({
                   onChange={(e) => setUNotes(e.target.value)}
                 />
               </div>
-              <button type="submit" id="btn-add-unit" className="btn btn-primary">
+              <button type="submit" id="btn-add-unit" className="btn btn-primary" disabled={readOnly}>
                 <Plus size={15} /> 加入參演單位
               </button>
             </form>
@@ -878,13 +924,13 @@ export function SetupView({
             <div className="panel-header">
               <div>
                 <h2 className="panel-title">已設定參演單位清單</h2>
-                {!batchUnits && (
+                {!readOnly && !batchUnits && (
                   <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
                     點擊任一列即可單筆修改，或點右側「批次編輯」一次修改全部
                   </span>
                 )}
               </div>
-              {snapshot.units.length > 0 && (
+              {!readOnly && snapshot.units.length > 0 && (
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {batchUnits ? (
                     <>
@@ -923,15 +969,18 @@ export function SetupView({
                   <tr>
                     <th>單位名稱</th>
                     <th>代碼</th>
-                    <th>負責人</th>
+                    <th>帶隊官</th>
+                    <th>場控負責</th>
                     <th>職責說明</th>
-                    <th style={{ textAlign: 'right' }}>{batchUnits ? '色標' : '操作'}</th>
+                    {(!readOnly || batchUnits) && (
+                      <th style={{ textAlign: 'right' }}>{batchUnits ? '色標' : '操作'}</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {snapshot.units.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="empty-state">
+                      <td colSpan={6} className="empty-state">
                         尚未新增參演單位
                       </td>
                     </tr>
@@ -941,7 +990,7 @@ export function SetupView({
                         <td>
                           <input
                             className="input"
-                            style={{ minWidth: 130 }}
+                            style={{ minWidth: 120 }}
                             value={u.name}
                             onChange={(e) => {
                               const next = [...batchUnits];
@@ -954,7 +1003,7 @@ export function SetupView({
                         <td>
                           <input
                             className="input mono"
-                            style={{ width: 88 }}
+                            style={{ width: 78 }}
                             value={u.code}
                             onChange={(e) => {
                               const next = [...batchUnits];
@@ -967,20 +1016,50 @@ export function SetupView({
                         <td>
                           <input
                             className="input"
-                            style={{ width: 110 }}
+                            style={{ width: 100 }}
                             value={u.contact_name}
                             onChange={(e) => {
                               const next = [...batchUnits];
                               next[idx] = { ...next[idx], contact_name: e.target.value };
                               setBatchUnits(next);
                             }}
-                            aria-label="聯絡負責人"
+                            aria-label="帶隊官"
                           />
+                        </td>
+                        <td style={{ minWidth: 180 }}>
+                          {snapshot.staff.length === 0 ? (
+                            <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>無人員</span>
+                          ) : (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                              {snapshot.staff.map((m) => {
+                                const selected = u.controller_ids.includes(m.id);
+                                return (
+                                  <button
+                                    key={m.id}
+                                    type="button"
+                                    className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                                    style={{ padding: '2px 7px', fontSize: 11.5 }}
+                                    onClick={() => {
+                                      const next = [...batchUnits];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        controller_ids: toggleControllerId(u.controller_ids, m.id),
+                                      };
+                                      setBatchUnits(next);
+                                    }}
+                                  >
+                                    {selected ? '✓ ' : ''}
+                                    {m.name}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </td>
                         <td>
                           <input
                             className="input"
-                            style={{ minWidth: 160 }}
+                            style={{ minWidth: 130 }}
                             value={u.notes}
                             onChange={(e) => {
                               const next = [...batchUnits];
@@ -1011,46 +1090,66 @@ export function SetupView({
                       </tr>
                     ))
                   ) : (
-                    snapshot.units.map((u) => (
-                      <tr
-                        key={u.id}
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => openEditUnit(u)}
-                      >
-                        <td>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
-                            <span className="unit-dot" style={{ background: u.color_tag }} />
-                            {u.name}
-                          </span>
-                        </td>
-                        <td className="mono">{u.code || '—'}</td>
-                        <td>{u.contact_name || '—'}</td>
-                        <td style={{ color: 'var(--ink-secondary)' }}>{u.notes || '—'}</td>
-                        <td
-                          style={{ textAlign: 'right', whiteSpace: 'nowrap' }}
-                          onClick={(e) => e.stopPropagation()}
+                    snapshot.units.map((u) => {
+                      const controllers = (u.controller_ids || [])
+                        .map((id) => staffMap.get(id)?.name)
+                        .filter(Boolean);
+                      return (
+                        <tr
+                          key={u.id}
+                          style={{ cursor: readOnly ? 'default' : 'pointer' }}
+                          onClick={() => !readOnly && openEditUnit(u)}
                         >
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-icon"
-                            onClick={() => openEditUnit(u)}
-                            aria-label={`編輯 ${u.name}`}
-                            title="編輯"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-icon"
-                            onClick={() => handleDeleteUnit(u.id, u.name)}
-                            aria-label={`刪除 ${u.name}`}
-                            title="刪除"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                          <td>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+                              <span className="unit-dot" style={{ background: u.color_tag }} />
+                              {u.name}
+                            </span>
+                          </td>
+                          <td className="mono">{u.code || '—'}</td>
+                          <td>{u.contact_name || '—'}</td>
+                          <td>
+                            {controllers.length > 0 ? (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                {controllers.map((name, i) => (
+                                  <span key={i} className="badge badge-brand">
+                                    {name}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td style={{ color: 'var(--ink-secondary)' }}>{u.notes || '—'}</td>
+                          {!readOnly && (
+                            <td
+                              style={{ textAlign: 'right', whiteSpace: 'nowrap' }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-icon"
+                                onClick={() => openEditUnit(u)}
+                                aria-label={`編輯 ${u.name}`}
+                                title="編輯"
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-icon"
+                                onClick={() => handleDeleteUnit(u.id, u.name)}
+                                aria-label={`刪除 ${u.name}`}
+                                title="刪除"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -1059,7 +1158,7 @@ export function SetupView({
 
           {editingUnit && (
             <div className="modal-backdrop" role="dialog" aria-modal="true">
-              <div className="modal-card" style={{ maxWidth: 480 }}>
+              <div className="modal-card" style={{ maxWidth: 500 }}>
                 <div className="modal-header">
                   <h3>編輯參演單位 — {editingUnit.name}</h3>
                   <button
@@ -1103,7 +1202,7 @@ export function SetupView({
                     </div>
                     <div className="field-group">
                       <label className="field-label" htmlFor="edit-unit-contact">
-                        聯絡負責人
+                        帶隊官
                       </label>
                       <input
                         id="edit-unit-contact"
@@ -1116,6 +1215,39 @@ export function SetupView({
                           })
                         }
                       />
+                    </div>
+                    <div className="field-group full">
+                      <span className="field-label">場控負責（從工作人員名冊複選）</span>
+                      {snapshot.staff.length === 0 ? (
+                        <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                          尚未建立工作人員名冊
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {snapshot.staff.map((m) => {
+                            const selected = editingUnit.controller_ids.includes(m.id);
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                                onClick={() =>
+                                  setEditingUnit({
+                                    ...editingUnit,
+                                    controller_ids: toggleControllerId(
+                                      editingUnit.controller_ids,
+                                      m.id
+                                    ),
+                                  })
+                                }
+                              >
+                                {selected ? '✓ ' : ''}
+                                {m.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                     <div className="field-group full">
                       <span className="field-label">代表色標</span>

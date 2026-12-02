@@ -136,7 +136,14 @@ export const api = {
   // Units
   createUnit: (
     projectId: number,
-    body: { name: string; code: string; contact_name: string; color_tag: string; notes: string },
+    body: {
+      name: string;
+      code: string;
+      contact_name: string;
+      controller_ids?: number[];
+      color_tag: string;
+      notes: string;
+    },
     actor?: ActorIdentity
   ) =>
     isFirebaseMode()
@@ -156,6 +163,7 @@ export const api = {
       name: string;
       code: string;
       contact_name: string;
+      controller_ids: number[];
       color_tag: string;
       notes: string;
     }>,
@@ -181,6 +189,7 @@ export const api = {
       name: string;
       code: string;
       contact_name: string;
+      controller_ids: number[];
       color_tag: string;
       notes: string;
     }>,
@@ -198,6 +207,7 @@ export const api = {
             name: item.name,
             code: item.code,
             contact_name: item.contact_name,
+            controller_ids: item.controller_ids,
             color_tag: item.color_tag,
             notes: item.notes,
             actor_name: actor?.actor_name || '總場控',

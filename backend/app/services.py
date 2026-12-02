@@ -136,7 +136,14 @@ async def build_project_snapshot(db: AsyncSession, project_id: int) -> ProjectSn
         project.access_code.strip() or project.visitor_access_code.strip()
     )
 
-    units_out = [UnitOut.model_validate(u) for u in project.units]
+    units_out = []
+    for u in project.units:
+        uo = UnitOut.model_validate(u)
+        try:
+            uo.controller_ids = json.loads(u.controller_ids_json or "[]")
+        except Exception:
+            uo.controller_ids = []
+        units_out.append(uo)
     staff_out = [StaffOut.model_validate(s) for s in project.staff]
     scenes_out = [
         SceneOut(

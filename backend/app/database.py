@@ -55,3 +55,11 @@ async def init_db() -> None:
             )
         except Exception:
             pass
+        try:
+            await conn.execute(
+                text(
+                    "ALTER TABLE participating_units ADD COLUMN controller_ids_json TEXT NOT NULL DEFAULT '[]'"
+                )
+            )
+        except Exception:
+            pass

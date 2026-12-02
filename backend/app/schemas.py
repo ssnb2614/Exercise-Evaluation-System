@@ -96,6 +96,7 @@ class UnitCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     code: str = ""
     contact_name: str = ""
+    controller_ids: list[int] = Field(default_factory=list)
     color_tag: str = "#1e40af"
     notes: str = ""
     sort_order: int = 0
@@ -107,6 +108,7 @@ class UnitUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     code: str | None = None
     contact_name: str | None = None
+    controller_ids: list[int] | None = None
     color_tag: str | None = None
     notes: str | None = None
     sort_order: int | None = None
@@ -122,6 +124,7 @@ class UnitOut(BaseModel):
     name: str
     code: str
     contact_name: str
+    controller_ids: list[int] = []
     color_tag: str
     notes: str
     sort_order: int

@@ -58,6 +58,7 @@ class ParticipatingUnit(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     code: Mapped[str] = mapped_column(String(32), default="", nullable=False)
     contact_name: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    controller_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     color_tag: Mapped[str] = mapped_column(String(32), default="#1e40af", nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

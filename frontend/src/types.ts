@@ -57,6 +57,7 @@ export interface ParticipatingUnit {
   name: string;
   code: string;
   contact_name: string;
+  controller_ids?: number[];
   color_tag: string;
   notes: string;
   sort_order: number;

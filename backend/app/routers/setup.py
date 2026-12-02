@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -80,6 +81,7 @@ async def create_unit(project_id: int, payload: UnitCreate, db: AsyncSession = D
         name=payload.name.strip(),
         code=payload.code.strip().upper(),
         contact_name=payload.contact_name.strip(),
+        controller_ids_json=json.dumps(payload.controller_ids or []),
         color_tag=payload.color_tag.strip() or "#1e40af",
         notes=payload.notes.strip(),
         sort_order=payload.sort_order if payload.sort_order > 0 else max_order + 1,
@@ -99,6 +101,7 @@ async def create_unit(project_id: int, payload: UnitCreate, db: AsyncSession = D
     await db.refresh(unit)
 
     out = UnitOut.model_validate(unit)
+    out.controller_ids = list(payload.controller_ids or [])
     await room_manager.broadcast(
         project_id,
         "setup.updated",
@@ -120,7 +123,9 @@ async def update_unit(unit_id: int, payload: UnitUpdate, db: AsyncSession = Depe
 
     fields = payload.model_dump(exclude_unset=True, exclude={"actor_name", "actor_role"})
     for key, val in fields.items():
-        if key == "code" and isinstance(val, str):
+        if key == "controller_ids":
+            unit.controller_ids_json = json.dumps(val or [])
+        elif key == "code" and isinstance(val, str):
             setattr(unit, key, val.strip().upper())
         elif isinstance(val, str):
             setattr(unit, key, val.strip())
@@ -138,6 +143,10 @@ async def update_unit(unit_id: int, payload: UnitUpdate, db: AsyncSession = Depe
     await db.commit()
     await db.refresh(unit)
     out = UnitOut.model_validate(unit)
+    try:
+        out.controller_ids = json.loads(unit.controller_ids_json or "[]")
+    except Exception:
+        out.controller_ids = []
     await room_manager.broadcast(
         unit.project_id,
         "setup.updated",

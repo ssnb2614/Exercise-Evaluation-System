@@ -689,7 +689,14 @@ export const firebaseApi = {
 
   async createUnit(
     projectId: number,
-    body: { name: string; code: string; contact_name: string; color_tag: string; notes: string },
+    body: {
+      name: string;
+      code: string;
+      contact_name: string;
+      controller_ids?: number[];
+      color_tag: string;
+      notes: string;
+    },
     actor?: ActorIdentity
   ): Promise<void> {
     const db = requireDb();
@@ -704,6 +711,7 @@ export const firebaseApi = {
       name: body.name.trim(),
       code: body.code.trim().toUpperCase(),
       contact_name: body.contact_name.trim(),
+      controller_ids: body.controller_ids || [],
       color_tag: body.color_tag || '#1e40af',
       notes: body.notes.trim(),
       sort_order: unitsSnap.size + 1,
@@ -733,6 +741,7 @@ export const firebaseApi = {
       name: string;
       code: string;
       contact_name: string;
+      controller_ids: number[];
       color_tag: string;
       notes: string;
     }>,
@@ -744,6 +753,7 @@ export const firebaseApi = {
     if (body.name !== undefined) updates.name = body.name.trim();
     if (body.code !== undefined) updates.code = body.code.trim().toUpperCase();
     if (body.contact_name !== undefined) updates.contact_name = body.contact_name.trim();
+    if (body.controller_ids !== undefined) updates.controller_ids = body.controller_ids;
     if (body.color_tag !== undefined) updates.color_tag = body.color_tag.trim() || '#1e40af';
     if (body.notes !== undefined) updates.notes = body.notes.trim();
     await updateDoc(ref, updates);
@@ -763,6 +773,7 @@ export const firebaseApi = {
       name: string;
       code: string;
       contact_name: string;
+      controller_ids: number[];
       color_tag: string;
       notes: string;
     }>,
@@ -776,6 +787,7 @@ export const firebaseApi = {
         name: item.name.trim(),
         code: item.code.trim().toUpperCase(),
         contact_name: item.contact_name.trim(),
+        controller_ids: item.controller_ids || [],
         color_tag: item.color_tag.trim() || '#1e40af',
         notes: item.notes.trim(),
       });
