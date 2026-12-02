@@ -254,13 +254,13 @@ export const PROP_CHECKOUT_LABELS: Record<PropCheckoutStatus, string> = {
 };
 
 export const UNIT_GROUP_LABELS: Record<UnitGroupType, string> = {
-  white: 'White（場控組・常駐）',
+  white: 'White（場景組）',
   red: 'Red（紅軍／狀況組）',
   blue: 'Blue（藍軍／參演組）',
 };
 
 export const UNIT_GROUP_SHORT: Record<UnitGroupType, string> = {
-  white: 'White 常駐',
+  white: 'White 場景組',
   red: 'Red',
   blue: 'Blue',
 };

@@ -894,7 +894,7 @@ export function SetupView({
                         if (checked) setUControllerIds([]);
                       }}
                     />
-                    此為常駐「場控組」（無場控負責，不列入場景參演與準備回報；演員組等請勿勾選）
+                    此為「場控組」（演員組等請勿勾選）
                   </label>
                 )}
               </div>
@@ -1142,7 +1142,7 @@ export function SetupView({
                                   setBatchUnits(next);
                                 }}
                               />
-                              常駐場控組
+                              場控組
                             </label>
                           )}
                         </td>
@@ -1277,8 +1277,8 @@ export function SetupView({
                             <span className={groupBadgeClass}>
                               {gt === 'white'
                                 ? isCtrl
-                                  ? 'White（場控・常駐）'
-                                  : 'White（可參演）'
+                                  ? 'White（場控組）'
+                                  : 'White（場景組）'
                                 : UNIT_GROUP_SHORT[gt]}
                             </span>
                           </td>
@@ -1407,7 +1407,7 @@ export function SetupView({
                               });
                             }}
                           />
-                          此為常駐「場控組」（無場控負責，不列入場景參演與準備回報；演員組等請勿勾選）
+                          此為「場控組」（演員組等請勿勾選）
                         </label>
                       )}
                     </div>
