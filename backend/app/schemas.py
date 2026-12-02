@@ -99,6 +99,7 @@ class UnitCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     code: str = ""
     group_type: UnitGroupType = "blue"
+    is_control_group: bool = False
     contact_name: str = ""
     controller_ids: list[int] = Field(default_factory=list)
     color_tag: str = "#1e40af"
@@ -112,6 +113,7 @@ class UnitUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     code: str | None = None
     group_type: UnitGroupType | None = None
+    is_control_group: bool | None = None
     contact_name: str | None = None
     controller_ids: list[int] | None = None
     color_tag: str | None = None
@@ -129,6 +131,7 @@ class UnitOut(BaseModel):
     name: str
     code: str
     group_type: str = "blue"
+    is_control_group: bool = False
     contact_name: str
     controller_ids: list[int] = []
     color_tag: str

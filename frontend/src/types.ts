@@ -59,11 +59,20 @@ export interface ParticipatingUnit {
   name: string;
   code: string;
   group_type?: UnitGroupType;
+  is_control_group?: boolean;
   contact_name: string;
   controller_ids?: number[];
   color_tag: string;
   notes: string;
   sort_order: number;
+}
+
+export function isControlGroupUnit(
+  u: Pick<ParticipatingUnit, 'group_type' | 'name' | 'is_control_group'>
+): boolean {
+  if ((u.group_type || 'blue') !== 'white') return false;
+  if (typeof u.is_control_group === 'boolean') return u.is_control_group;
+  return u.name.includes('場控');
 }
 
 export interface StaffMember {

@@ -214,14 +214,15 @@ export const firebaseApi = {
     batch.set(projDoc(db, pid), project);
 
     const unitsSpec = [
-      ['場控組', 'WHT', 'white', '陳總教官', '#475569', '常駐場控與總管制（免指派場控負責）'],
-      ['狀況誘導組', 'RED', 'red', '周組長', '#b91c1c', '突發狀況下達與模擬應變考驗'],
-      ['搶救滅火組', 'FIRE', 'blue', '王分隊長', '#1d4ed8', '火點壓制、破門搜救與煙霧管制'],
-      ['緊急救護組', 'EMS', 'blue', '張護理長', '#0f766e', '檢傷分類、急救處置與傷患後送'],
-      ['後勤疏散組', 'LOG', 'blue', '吳主任', '#b45309', '人員引導、集結清點與道具補給'],
+      ['場控組', 'WHT', 'white', true, '陳總教官', '#475569', '常駐場控與總管制（免指派場控負責）'],
+      ['演員組', 'ACT', 'white', false, '林副組長', '#64748b', '模擬傷患與民眾角色扮演（需列入參演與準備）'],
+      ['狀況誘導組', 'RED', 'red', false, '周組長', '#b91c1c', '突發狀況下達與模擬應變考驗'],
+      ['搶救滅火組', 'FIRE', 'blue', false, '王分隊長', '#1d4ed8', '火點壓制、破門搜救與煙霧管制'],
+      ['緊急救護組', 'EMS', 'blue', false, '張護理長', '#0f766e', '檢傷分類、急救處置與傷患後送'],
+      ['後勤疏散組', 'LOG', 'blue', false, '吳主任', '#b45309', '人員引導、集結清點與道具補給'],
     ] as const;
 
-    const units: ParticipatingUnit[] = unitsSpec.map(([name, code, groupType, contact, color, notes], idx) => {
+    const units: ParticipatingUnit[] = unitsSpec.map(([name, code, groupType, isCtrl, contact, color, notes], idx) => {
       const uid = genId();
       const u: ParticipatingUnit = {
         id: uid,
@@ -229,6 +230,7 @@ export const firebaseApi = {
         name,
         code,
         group_type: groupType,
+        is_control_group: isCtrl,
         contact_name: contact,
         controller_ids: [],
         color_tag: color,
@@ -242,10 +244,10 @@ export const firebaseApi = {
     const staffSpec = [
       [units[0].id, '陳總教官', 'chief_controller', '0912-100-001', 'CH-1', '總場控指揮'],
       [units[0].id, '林組長', 'instructor', '0912-100-002', 'CH-1', '現場總場控協調'],
-      [units[2].id, '王分隊長', 'instructor', '0912-200-001', 'CH-2', 'A 區火點場控'],
-      [units[3].id, '張護理長', 'instructor', '0912-300-001', 'CH-3', '救護站檢傷場控'],
-      [units[4].id, '吳主任', 'logistics', '0912-400-001', 'CH-4', '道具借出與繳回清點'],
-      [units[4].id, '李助教', 'instructor', '0912-400-002', 'CH-4', '疏散動線場控'],
+      [units[3].id, '王分隊長', 'instructor', '0912-200-001', 'CH-2', 'A 區火點場控'],
+      [units[4].id, '張護理長', 'instructor', '0912-300-001', 'CH-3', '救護站檢傷場控'],
+      [units[5].id, '吳主任', 'logistics', '0912-400-001', 'CH-4', '道具借出與繳回清點'],
+      [units[5].id, '李助教', 'instructor', '0912-400-002', 'CH-4', '疏散動線場控'],
     ] as const;
 
     for (const [unitId, name, role, phone, radio, notes] of staffSpec) {
@@ -297,7 +299,7 @@ export const firebaseApi = {
 
     scenes.forEach((sc, sIdx) => {
       units.forEach((u, uIdx) => {
-        const st = readinessMap[sIdx][uIdx];
+        const st = readinessMap[sIdx]?.[uIdx] || 'not_ready';
         const rid = genId();
         const rec: ReadinessRecord = {
           id: rid,
@@ -697,6 +699,7 @@ export const firebaseApi = {
       name: string;
       code: string;
       group_type?: UnitGroupType;
+      is_control_group?: boolean;
       contact_name: string;
       controller_ids?: number[];
       color_tag: string;
@@ -711,14 +714,16 @@ export const firebaseApi = {
     ]);
     const id = genId();
     const gType: UnitGroupType = body.group_type || 'blue';
+    const isCtrl = gType === 'white' && Boolean(body.is_control_group);
     const unit: ParticipatingUnit = {
       id,
       project_id: projectId,
       name: body.name.trim(),
       code: body.code.trim().toUpperCase(),
       group_type: gType,
+      is_control_group: isCtrl,
       contact_name: body.contact_name.trim(),
-      controller_ids: gType === 'white' ? [] : body.controller_ids || [],
+      controller_ids: isCtrl ? [] : body.controller_ids || [],
       color_tag: body.color_tag || '#1e40af',
       notes: body.notes.trim(),
       sort_order: unitsSnap.size + 1,
@@ -748,6 +753,7 @@ export const firebaseApi = {
       name: string;
       code: string;
       group_type: UnitGroupType;
+      is_control_group: boolean;
       contact_name: string;
       controller_ids: number[];
       color_tag: string;
@@ -761,8 +767,14 @@ export const firebaseApi = {
     if (body.name !== undefined) updates.name = body.name.trim();
     if (body.code !== undefined) updates.code = body.code.trim().toUpperCase();
     if (body.group_type !== undefined) updates.group_type = body.group_type;
+    if (body.is_control_group !== undefined) {
+      updates.is_control_group = body.group_type === 'white' ? body.is_control_group : false;
+    } else if (body.group_type && body.group_type !== 'white') {
+      updates.is_control_group = false;
+    }
     if (body.contact_name !== undefined) updates.contact_name = body.contact_name.trim();
-    if (body.group_type === 'white') {
+    const isCtrl = body.group_type === 'white' && Boolean(body.is_control_group);
+    if (isCtrl) {
       updates.controller_ids = [];
     } else if (body.controller_ids !== undefined) {
       updates.controller_ids = body.controller_ids;
@@ -786,6 +798,7 @@ export const firebaseApi = {
       name: string;
       code: string;
       group_type: UnitGroupType;
+      is_control_group: boolean;
       contact_name: string;
       controller_ids: number[];
       color_tag: string;
@@ -798,12 +811,14 @@ export const firebaseApi = {
     for (const item of items) {
       const ref = doc(subCol(db, projectId, 'units'), String(item.id));
       const gType: UnitGroupType = item.group_type || 'blue';
+      const isCtrl = gType === 'white' && Boolean(item.is_control_group);
       batch.update(ref, {
         name: item.name.trim(),
         code: item.code.trim().toUpperCase(),
         group_type: gType,
+        is_control_group: isCtrl,
         contact_name: item.contact_name.trim(),
-        controller_ids: gType === 'white' ? [] : item.controller_ids || [],
+        controller_ids: isCtrl ? [] : item.controller_ids || [],
         color_tag: item.color_tag.trim() || '#1e40af',
         notes: item.notes.trim(),
       });

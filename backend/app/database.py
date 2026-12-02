@@ -79,3 +79,11 @@ async def init_db() -> None:
             )
         except Exception:
             pass
+        try:
+            await conn.execute(
+                text(
+                    "ALTER TABLE participating_units ADD COLUMN is_control_group BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )
+        except Exception:
+            pass

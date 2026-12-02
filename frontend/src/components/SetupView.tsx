@@ -19,6 +19,7 @@ import {
   UNIT_GROUP_LABELS,
   UNIT_GROUP_SHORT,
   formatPlannedRange,
+  isControlGroupUnit,
   type ActorIdentity,
   type ChecklistItem,
   type ParticipatingUnit,
@@ -76,6 +77,7 @@ export function SetupView({
   const [uName, setUName] = useState('');
   const [uCode, setUCode] = useState('');
   const [uGroupType, setUGroupType] = useState<UnitGroupType>('blue');
+  const [uIsControlGroup, setUIsControlGroup] = useState(false);
   const [uContact, setUContact] = useState('');
   const [uControllerIds, setUControllerIds] = useState<number[]>([]);
   const [uColor, setUColor] = useState(UNIT_COLOR_PRESETS[0]);
@@ -85,6 +87,7 @@ export function SetupView({
     name: string;
     code: string;
     group_type: UnitGroupType;
+    is_control_group: boolean;
     contact_name: string;
     controller_ids: number[];
     color_tag: string;
@@ -95,6 +98,7 @@ export function SetupView({
     name: string;
     code: string;
     group_type: UnitGroupType;
+    is_control_group: boolean;
     contact_name: string;
     controller_ids: number[];
     color_tag: string;
@@ -215,6 +219,7 @@ export function SetupView({
   const handleAddUnit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (readOnly || !uName.trim()) return;
+    const isCtrl = uGroupType === 'white' && uIsControlGroup;
     try {
       await api.createUnit(
         snapshot.project.id,
@@ -222,8 +227,9 @@ export function SetupView({
           name: uName.trim(),
           code: uCode.trim(),
           group_type: uGroupType,
+          is_control_group: isCtrl,
           contact_name: uContact.trim(),
-          controller_ids: uGroupType === 'white' ? [] : uControllerIds,
+          controller_ids: isCtrl ? [] : uControllerIds,
           color_tag: uColor,
           notes: uNotes.trim(),
         },
@@ -232,6 +238,7 @@ export function SetupView({
       setUName('');
       setUCode('');
       setUGroupType('blue');
+      setUIsControlGroup(false);
       setUContact('');
       setUControllerIds([]);
       setUNotes('');
@@ -249,6 +256,7 @@ export function SetupView({
       name: u.name,
       code: u.code,
       group_type: (u.group_type as UnitGroupType) || 'blue',
+      is_control_group: isControlGroupUnit(u),
       contact_name: u.contact_name,
       controller_ids: u.controller_ids || [],
       color_tag: u.color_tag,
@@ -259,6 +267,7 @@ export function SetupView({
   const handleUpdateUnit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (readOnly || !editingUnit || !editingUnit.name.trim()) return;
+    const isCtrl = editingUnit.group_type === 'white' && editingUnit.is_control_group;
     try {
       await api.updateUnit(
         editingUnit.id,
@@ -266,8 +275,9 @@ export function SetupView({
           name: editingUnit.name.trim(),
           code: editingUnit.code.trim(),
           group_type: editingUnit.group_type,
+          is_control_group: isCtrl,
           contact_name: editingUnit.contact_name.trim(),
-          controller_ids: editingUnit.group_type === 'white' ? [] : editingUnit.controller_ids,
+          controller_ids: isCtrl ? [] : editingUnit.controller_ids,
           color_tag: editingUnit.color_tag,
           notes: editingUnit.notes.trim(),
         },
@@ -289,6 +299,7 @@ export function SetupView({
         name: u.name,
         code: u.code,
         group_type: (u.group_type as UnitGroupType) || 'blue',
+        is_control_group: isControlGroupUnit(u),
         contact_name: u.contact_name,
         controller_ids: u.controller_ids || [],
         color_tag: u.color_tag,
@@ -300,14 +311,14 @@ export function SetupView({
   const handleSaveBatchUnits = async () => {
     if (!batchUnits) return;
     if (batchUnits.some((u) => !u.name.trim())) {
-      onNotify('單位名稱不可空白', 'error');
+      onNotify('編組名稱不可空白', 'error');
       return;
     }
     try {
       await api.batchUpdateUnits(snapshot.project.id, batchUnits, identity);
       setBatchUnits(null);
       await onRefresh();
-      onNotify(`已批次更新 ${batchUnits.length} 個參演單位`, 'ok');
+      onNotify(`已批次更新 ${batchUnits.length} 個演習編組`, 'ok');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '批次更新失敗', 'error');
     }
@@ -851,7 +862,9 @@ export function SetupView({
                   onChange={(e) => {
                     const nextType = e.target.value as UnitGroupType;
                     setUGroupType(nextType);
-                    if (nextType === 'white') setUControllerIds([]);
+                    const nextIsCtrl = nextType === 'white' && uName.includes('場控');
+                    setUIsControlGroup(nextIsCtrl);
+                    if (nextIsCtrl) setUControllerIds([]);
                   }}
                 >
                   {(Object.keys(UNIT_GROUP_LABELS) as UnitGroupType[]).map((gt) => (
@@ -860,6 +873,30 @@ export function SetupView({
                     </option>
                   ))}
                 </select>
+                {uGroupType === 'white' && (
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 12.5,
+                      color: 'var(--ink-secondary)',
+                      marginTop: 6,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={uIsControlGroup}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setUIsControlGroup(checked);
+                        if (checked) setUControllerIds([]);
+                      }}
+                    />
+                    此為常駐「場控組」（無場控負責，不列入場景參演與準備回報；演員組等請勿勾選）
+                  </label>
+                )}
               </div>
               <div className="field-group">
                 <label className="field-label" htmlFor="unit-name-input">
@@ -870,7 +907,18 @@ export function SetupView({
                   className="input"
                   placeholder="例如：緊急救護組"
                   value={uName}
-                  onChange={(e) => setUName(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setUName(val);
+                    if (uGroupType === 'white') {
+                      if (val.includes('場控')) {
+                        setUIsControlGroup(true);
+                        setUControllerIds([]);
+                      } else if (val.includes('演員')) {
+                        setUIsControlGroup(false);
+                      }
+                    }
+                  }}
                   required
                 />
               </div>
@@ -900,7 +948,7 @@ export function SetupView({
                   />
                 </div>
               </div>
-              {uGroupType === 'white' ? (
+              {uGroupType === 'white' && uIsControlGroup ? (
                 <div
                   style={{
                     fontSize: 12.5,
@@ -910,7 +958,7 @@ export function SetupView({
                     borderRadius: 'var(--radius-md)',
                   }}
                 >
-                  White（場控組）為常駐單位，無需設定「場控負責」。
+                  White「場控組」為常駐單位，無需設定「場控負責」。
                 </div>
               ) : (
                 <div className="field-group">
@@ -1049,11 +1097,13 @@ export function SetupView({
                             value={u.group_type}
                             onChange={(e) => {
                               const nextType = e.target.value as UnitGroupType;
+                              const nextIsCtrl = nextType === 'white' && u.name.includes('場控');
                               const next = [...batchUnits];
                               next[idx] = {
                                 ...next[idx],
                                 group_type: nextType,
-                                controller_ids: nextType === 'white' ? [] : next[idx].controller_ids,
+                                is_control_group: nextIsCtrl,
+                                controller_ids: nextIsCtrl ? [] : next[idx].controller_ids,
                               };
                               setBatchUnits(next);
                             }}
@@ -1065,6 +1115,36 @@ export function SetupView({
                               </option>
                             ))}
                           </select>
+                          {u.group_type === 'white' && (
+                            <label
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                fontSize: 11.5,
+                                color: 'var(--ink-secondary)',
+                                marginTop: 4,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={u.is_control_group}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  const next = [...batchUnits];
+                                  next[idx] = {
+                                    ...next[idx],
+                                    is_control_group: checked,
+                                    controller_ids: checked ? [] : next[idx].controller_ids,
+                                  };
+                                  setBatchUnits(next);
+                                }}
+                              />
+                              常駐場控組
+                            </label>
+                          )}
                         </td>
                         <td>
                           <input
@@ -1106,7 +1186,7 @@ export function SetupView({
                           />
                         </td>
                         <td style={{ minWidth: 180 }}>
-                          {u.group_type === 'white' ? (
+                          {u.group_type === 'white' && u.is_control_group ? (
                             <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                               常駐（無此項目）
                             </span>
@@ -1175,12 +1255,12 @@ export function SetupView({
                   ) : (
                     snapshot.units.map((u) => {
                       const gt: UnitGroupType = u.group_type || 'blue';
-                      const controllers =
-                        gt === 'white'
-                          ? []
-                          : (u.controller_ids || [])
-                              .map((id) => staffMap.get(id)?.name)
-                              .filter(Boolean);
+                      const isCtrl = isControlGroupUnit(u);
+                      const controllers = isCtrl
+                        ? []
+                        : (u.controller_ids || [])
+                            .map((id) => staffMap.get(id)?.name)
+                            .filter(Boolean);
                       const groupBadgeClass =
                         gt === 'white'
                           ? 'badge badge-neutral'
@@ -1194,7 +1274,13 @@ export function SetupView({
                           onClick={() => !readOnly && openEditUnit(u)}
                         >
                           <td style={{ whiteSpace: 'nowrap' }}>
-                            <span className={groupBadgeClass}>{UNIT_GROUP_SHORT[gt]}</span>
+                            <span className={groupBadgeClass}>
+                              {gt === 'white'
+                                ? isCtrl
+                                  ? 'White（場控・常駐）'
+                                  : 'White（可參演）'
+                                : UNIT_GROUP_SHORT[gt]}
+                            </span>
                           </td>
                           <td>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
@@ -1205,7 +1291,7 @@ export function SetupView({
                           <td className="mono">{u.code || '—'}</td>
                           <td>{u.contact_name || '—'}</td>
                           <td>
-                            {gt === 'white' ? (
+                            {isCtrl ? (
                               <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                                 常駐（無此項目）
                               </span>
@@ -1282,10 +1368,12 @@ export function SetupView({
                         value={editingUnit.group_type}
                         onChange={(e) => {
                           const nextType = e.target.value as UnitGroupType;
+                          const nextIsCtrl = nextType === 'white' && editingUnit.name.includes('場控');
                           setEditingUnit({
                             ...editingUnit,
                             group_type: nextType,
-                            controller_ids: nextType === 'white' ? [] : editingUnit.controller_ids,
+                            is_control_group: nextIsCtrl,
+                            controller_ids: nextIsCtrl ? [] : editingUnit.controller_ids,
                           });
                         }}
                       >
@@ -1295,6 +1383,33 @@ export function SetupView({
                           </option>
                         ))}
                       </select>
+                      {editingUnit.group_type === 'white' && (
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            fontSize: 12.5,
+                            color: 'var(--ink-secondary)',
+                            marginTop: 6,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={editingUnit.is_control_group}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setEditingUnit({
+                                ...editingUnit,
+                                is_control_group: checked,
+                                controller_ids: checked ? [] : editingUnit.controller_ids,
+                              });
+                            }}
+                          />
+                          此為常駐「場控組」（無場控負責，不列入場景參演與準備回報；演員組等請勿勾選）
+                        </label>
+                      )}
                     </div>
                     <div className="field-group full">
                       <label className="field-label" htmlFor="edit-unit-name">
@@ -1340,7 +1455,7 @@ export function SetupView({
                         }
                       />
                     </div>
-                    {editingUnit.group_type === 'white' ? (
+                    {editingUnit.group_type === 'white' && editingUnit.is_control_group ? (
                       <div
                         className="field-group full"
                         style={{
@@ -1351,7 +1466,7 @@ export function SetupView({
                           borderRadius: 'var(--radius-md)',
                         }}
                       >
-                        White（場控組）為常駐單位，無需設定「場控負責」。
+                        White「場控組」為常駐單位，無需設定「場控負責」。
                       </div>
                     ) : (
                       <div className="field-group full">
@@ -1925,16 +2040,16 @@ export function SetupView({
                   </div>
                   <div className="field-group full">
                     <span className="field-label">
-                      本場參演編組（僅列出紅軍／藍軍，勾選後將自動帶入「準備」稽核項目；未勾選則預設全體紅藍編組參演）
+                      本場參演編組（已排除常駐場控組；勾選後將自動帶入「準備」稽核項目，未勾選預設全體可參演編組）
                     </span>
-                    {snapshot.units.filter((u) => u.group_type !== 'white').length === 0 ? (
+                    {snapshot.units.filter((u) => !isControlGroupUnit(u)).length === 0 ? (
                       <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                        尚未建立紅軍或藍軍演習編組
+                        尚未建立可參演之演習編組
                       </div>
                     ) : (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {snapshot.units
-                          .filter((u) => u.group_type !== 'white')
+                          .filter((u) => !isControlGroupUnit(u))
                           .map((u) => {
                             const selected = scUnitIds.includes(u.id);
                             return (
@@ -2063,7 +2178,7 @@ export function SetupView({
                         <td style={{ minWidth: 180 }}>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                             {snapshot.units
-                              .filter((u) => u.group_type !== 'white')
+                              .filter((u) => !isControlGroupUnit(u))
                               .map((u) => {
                                 const selected = sc.participating_unit_ids.includes(u.id);
                                 return (
@@ -2140,9 +2255,9 @@ export function SetupView({
               const sceneUnits =
                 sc.participating_unit_ids && sc.participating_unit_ids.length > 0
                   ? snapshot.units.filter(
-                      (u) => u.group_type !== 'white' && sc.participating_unit_ids!.includes(u.id)
+                      (u) => !isControlGroupUnit(u) && sc.participating_unit_ids!.includes(u.id)
                     )
-                  : snapshot.units.filter((u) => u.group_type !== 'white');
+                  : snapshot.units.filter((u) => !isControlGroupUnit(u));
               return (
                 <section key={sc.id} className="panel">
                   <div
@@ -2666,16 +2781,16 @@ export function SetupView({
                     </div>
                     <div className="field-group full">
                       <span className="field-label">
-                        本場參演編組（僅列出紅軍／藍軍，勾選後自動帶入「準備」稽核項目；未勾選預設全體紅藍編組）
+                        本場參演編組（已排除常駐場控組；勾選後自動帶入「準備」稽核項目，未勾選預設全體可參演編組）
                       </span>
-                      {snapshot.units.filter((u) => u.group_type !== 'white').length === 0 ? (
+                      {snapshot.units.filter((u) => !isControlGroupUnit(u)).length === 0 ? (
                         <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                          尚未建立紅軍或藍軍演習編組
+                          尚未建立可參演之演習編組
                         </div>
                       ) : (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                           {snapshot.units
-                            .filter((u) => u.group_type !== 'white')
+                            .filter((u) => !isControlGroupUnit(u))
                             .map((u) => {
                               const selected = editingScene.participating_unit_ids.includes(u.id);
                               return (

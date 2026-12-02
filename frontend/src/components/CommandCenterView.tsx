@@ -21,6 +21,7 @@ import {
   SCENE_STATUS_LABELS,
   formatClockTime,
   formatPlannedRange,
+  isControlGroupUnit,
   type ActorIdentity,
   type ChecklistItem,
   type ChecklistStatus,
@@ -204,7 +205,7 @@ export function CommandCenterView({
   };
 
   const getSceneUnits = (_sceneId: number, unitIds?: number[]) => {
-    const activeUnits = snapshot.units.filter((u) => u.group_type !== 'white');
+    const activeUnits = snapshot.units.filter((u) => !isControlGroupUnit(u));
     if (unitIds && unitIds.length > 0) {
       const set = new Set(unitIds);
       return activeUnits.filter((u) => set.has(u.id));

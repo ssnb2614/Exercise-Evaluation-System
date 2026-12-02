@@ -76,13 +76,15 @@ async def create_unit(project_id: int, payload: UnitCreate, db: AsyncSession = D
         )
     ).scalar() or 0
 
+    is_ctrl = bool(payload.group_type == "white" and payload.is_control_group)
     unit = ParticipatingUnit(
         project_id=project_id,
         name=payload.name.strip(),
         code=payload.code.strip().upper(),
         group_type=payload.group_type,
+        is_control_group=is_ctrl,
         contact_name=payload.contact_name.strip(),
-        controller_ids_json=json.dumps([] if payload.group_type == "white" else (payload.controller_ids or [])),
+        controller_ids_json=json.dumps([] if is_ctrl else (payload.controller_ids or [])),
         color_tag=payload.color_tag.strip() or "#1e40af",
         notes=payload.notes.strip(),
         sort_order=payload.sort_order if payload.sort_order > 0 else max_order + 1,
@@ -102,7 +104,7 @@ async def create_unit(project_id: int, payload: UnitCreate, db: AsyncSession = D
     await db.refresh(unit)
 
     out = UnitOut.model_validate(unit)
-    out.controller_ids = [] if unit.group_type == "white" else list(payload.controller_ids or [])
+    out.controller_ids = [] if is_ctrl else list(payload.controller_ids or [])
     await room_manager.broadcast(
         project_id,
         "setup.updated",
@@ -132,7 +134,9 @@ async def update_unit(unit_id: int, payload: UnitUpdate, db: AsyncSession = Depe
             setattr(unit, key, val.strip())
         else:
             setattr(unit, key, val)
-    if unit.group_type == "white":
+    if unit.group_type != "white":
+        unit.is_control_group = False
+    if unit.group_type == "white" and unit.is_control_group:
         unit.controller_ids_json = "[]"
 
     activity = await record_activity(

@@ -7,6 +7,7 @@ import {
   SCENE_STATUS_LABELS,
   formatClockTime,
   formatPlannedRange,
+  isControlGroupUnit,
   type ActorIdentity,
   type ChecklistItem,
   type ChecklistStatus,
@@ -78,12 +79,12 @@ export function FieldInstructorView({
 
   const sceneParticipatingUnits = useMemo(() => {
     if (!activeScene) return [];
-    const nonWhite = snapshot.units.filter((u) => u.group_type !== 'white');
+    const participatable = snapshot.units.filter((u) => !isControlGroupUnit(u));
     if (activeScene.participating_unit_ids && activeScene.participating_unit_ids.length > 0) {
       const set = new Set(activeScene.participating_unit_ids);
-      return nonWhite.filter((u) => set.has(u.id));
+      return participatable.filter((u) => set.has(u.id));
     }
-    return nonWhite;
+    return participatable;
   }, [activeScene, snapshot.units]);
 
   const displayedReadinessUnits = useMemo(() => {

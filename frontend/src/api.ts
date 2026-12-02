@@ -140,6 +140,7 @@ export const api = {
       name: string;
       code: string;
       group_type?: 'white' | 'red' | 'blue';
+      is_control_group?: boolean;
       contact_name: string;
       controller_ids?: number[];
       color_tag: string;
@@ -164,6 +165,7 @@ export const api = {
       name: string;
       code: string;
       group_type: 'white' | 'red' | 'blue';
+      is_control_group: boolean;
       contact_name: string;
       controller_ids: number[];
       color_tag: string;
@@ -191,6 +193,7 @@ export const api = {
       name: string;
       code: string;
       group_type: 'white' | 'red' | 'blue';
+      is_control_group: boolean;
       contact_name: string;
       controller_ids: number[];
       color_tag: string;
@@ -210,6 +213,7 @@ export const api = {
             name: item.name,
             code: item.code,
             group_type: item.group_type,
+            is_control_group: item.is_control_group,
             contact_name: item.contact_name,
             controller_ids: item.controller_ids,
             color_tag: item.color_tag,
