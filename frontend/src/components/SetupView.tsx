@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   ClipboardList,
+  Copy,
   GripVertical,
   Layers,
   ListPlus,
@@ -176,6 +177,29 @@ export function SetupView({
     sceneId: number;
     items: Array<{ id: number; title: string; unit_id: string; is_critical: boolean }>;
   } | null>(null);
+
+  // Bulk selection & apply states
+  const [batchUnitSelected, setBatchUnitSelected] = useState<number[]>([]);
+  const [bulkUnitGroupType, setBulkUnitGroupType] = useState<UnitGroupType>('blue');
+  const [bulkUnitIsCtrl, setBulkUnitIsCtrl] = useState(false);
+  const [bulkUnitColor, setBulkUnitColor] = useState(UNIT_COLOR_PRESETS[0]);
+  const [bulkUnitControllerIds, setBulkUnitControllerIds] = useState<number[]>([]);
+
+  const [batchStaffSelected, setBatchStaffSelected] = useState<number[]>([]);
+  const [bulkStaffRole, setBulkStaffRole] = useState<StaffRole>('instructor');
+  const [bulkStaffUnitId, setBulkStaffUnitId] = useState('');
+  const [bulkStaffRadio, setBulkStaffRadio] = useState('');
+
+  const [batchSceneSelected, setBatchSceneSelected] = useState<number[]>([]);
+  const [bulkSceneUnitIds, setBulkSceneUnitIds] = useState<number[]>([]);
+
+  const [selectedChecklists, setSelectedChecklists] = useState<{
+    sceneId: number;
+    ids: number[];
+  } | null>(null);
+  const [copyTargetSceneId, setCopyTargetSceneId] = useState('');
+  const [bulkChecklistUnitId, setBulkChecklistUnitId] = useState('');
+  const [batchChecklistSelected, setBatchChecklistSelected] = useState<number[]>([]);
 
   const unitMap = useMemo(() => {
     const m = new Map<number, (typeof snapshot.units)[number]>();
@@ -747,6 +771,7 @@ export function SetupView({
 
   const startBatchEditChecklists = (sceneId: number, items: ChecklistItem[]) => {
     if (readOnly) return;
+    setBatchChecklistSelected([]);
     setBatchChecklists({
       sceneId,
       items: items.map((i) => ({
@@ -776,10 +801,81 @@ export function SetupView({
         identity
       );
       setBatchChecklists(null);
+      setBatchChecklistSelected([]);
       await onRefresh();
       onNotify(`已批次更新 ${batchChecklists.items.length} 條檢核項目`, 'ok');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '批次更新檢核項目失敗', 'error');
+    }
+  };
+
+  const toggleSelectedChecklist = (sceneId: number, itemId: number) => {
+    setSelectedChecklists((prev) => {
+      if (!prev || prev.sceneId !== sceneId) {
+        return { sceneId, ids: [itemId] };
+      }
+      const next = prev.ids.includes(itemId)
+        ? prev.ids.filter((id) => id !== itemId)
+        : [...prev.ids, itemId];
+      return next.length > 0 ? { sceneId, ids: next } : null;
+    });
+  };
+
+  const handleCopySelectedChecklists = async (sourceSceneId: number, items: ChecklistItem[]) => {
+    if (readOnly || !selectedChecklists || selectedChecklists.sceneId !== sourceSceneId) return;
+    const targetId = Number(copyTargetSceneId);
+    if (!targetId) {
+      onNotify('請先選擇要複製到的目標場景', 'error');
+      return;
+    }
+    const chosen = items.filter((i) => selectedChecklists.ids.includes(i.id));
+    if (chosen.length === 0) return;
+    try {
+      await Promise.all(
+        chosen.map((item) =>
+          api.createChecklistItem(
+            targetId,
+            {
+              title: item.title,
+              unit_id: item.unit_id,
+              is_critical: item.is_critical,
+            },
+            identity
+          )
+        )
+      );
+      const targetTitle = snapshot.scenes.find((s) => s.id === targetId)?.title || '目標場景';
+      setSelectedChecklists(null);
+      await onRefresh();
+      onNotify(`已複製 ${chosen.length} 條檢核項目至「${targetTitle}」`, 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '複製檢核項目失敗', 'error');
+    }
+  };
+
+  const handleBulkUpdateSelectedChecklists = async (
+    sourceSceneId: number,
+    items: ChecklistItem[],
+    patch: { unit_id?: number | null; is_critical?: boolean }
+  ) => {
+    if (readOnly || !selectedChecklists || selectedChecklists.sceneId !== sourceSceneId) return;
+    const chosen = items.filter((i) => selectedChecklists.ids.includes(i.id));
+    if (chosen.length === 0) return;
+    try {
+      await api.batchUpdateChecklistItems(
+        snapshot.project.id,
+        chosen.map((i) => ({
+          id: i.id,
+          title: i.title,
+          unit_id: patch.unit_id !== undefined ? patch.unit_id : i.unit_id,
+          is_critical: patch.is_critical !== undefined ? patch.is_critical : i.is_critical,
+        })),
+        identity
+      );
+      await onRefresh();
+      onNotify(`已一次修改 ${chosen.length} 條檢核項目`, 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '批次修改檢核項目失敗', 'error');
     }
   };
 
@@ -1147,7 +1243,10 @@ export function SetupView({
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        onClick={() => setBatchUnits(null)}
+                        onClick={() => {
+                          setBatchUnits(null);
+                          setBatchUnitSelected([]);
+                        }}
                       >
                         取消
                       </button>
@@ -1155,7 +1254,10 @@ export function SetupView({
                         type="button"
                         id="btn-save-batch-units"
                         className="btn btn-primary btn-sm"
-                        onClick={handleSaveBatchUnits}
+                        onClick={() => {
+                          setBatchUnitSelected([]);
+                          void handleSaveBatchUnits();
+                        }}
                       >
                         <Save size={14} /> 全部儲存變更
                       </button>
@@ -1165,7 +1267,10 @@ export function SetupView({
                       type="button"
                       id="btn-batch-edit-units"
                       className="btn btn-secondary btn-sm"
-                      onClick={startBatchEditUnits}
+                      onClick={() => {
+                        setBatchUnitSelected([]);
+                        startBatchEditUnits();
+                      }}
                     >
                       <Pencil size={14} /> 批次編輯
                     </button>
@@ -1173,10 +1278,161 @@ export function SetupView({
                 </div>
               )}
             </div>
+            {batchUnits && (
+              <div
+                style={{
+                  background: 'var(--brand-soft)',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <strong style={{ fontSize: 12.5, color: 'var(--brand-strong)' }}>
+                  {batchUnitSelected.length > 0
+                    ? `已勾選 ${batchUnitSelected.length} 組（一次套用至勾選項目）：`
+                    : '勾選左側核取方塊可一次修改多個編組：'}
+                </strong>
+                <select
+                  className="select"
+                  style={{ width: 'auto', minWidth: 130 }}
+                  value={bulkUnitGroupType}
+                  onChange={(e) => {
+                    const nextType = e.target.value as UnitGroupType;
+                    setBulkUnitGroupType(nextType);
+                    if (nextType !== 'white') setBulkUnitIsCtrl(false);
+                  }}
+                >
+                  {(Object.keys(UNIT_GROUP_SHORT) as UnitGroupType[]).map((gt) => (
+                    <option key={gt} value={gt}>
+                      {UNIT_GROUP_SHORT[gt]}
+                    </option>
+                  ))}
+                </select>
+                {bulkUnitGroupType === 'white' && (
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                    <input
+                      type="checkbox"
+                      checked={bulkUnitIsCtrl}
+                      onChange={(e) => setBulkUnitIsCtrl(e.target.checked)}
+                    />
+                    場控組
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={batchUnitSelected.length === 0}
+                  onClick={() => {
+                    const sel = new Set(batchUnitSelected);
+                    const isCtrl = bulkUnitGroupType === 'white' && bulkUnitIsCtrl;
+                    setBatchUnits(
+                      batchUnits.map((u) =>
+                        sel.has(u.id)
+                          ? {
+                              ...u,
+                              group_type: bulkUnitGroupType,
+                              is_control_group: isCtrl,
+                              controller_ids: isCtrl ? [] : u.controller_ids,
+                            }
+                          : u
+                      )
+                    );
+                  }}
+                >
+                  套用類別
+                </button>
+                <span style={{ width: 1, height: 20, background: 'var(--border-subtle)' }} />
+                <div className="color-swatches" style={{ gap: 4 }}>
+                  {UNIT_COLOR_PRESETS.slice(0, 5).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`color-swatch ${bulkUnitColor === c ? 'active' : ''}`}
+                      style={{ background: c, width: 18, height: 18 }}
+                      onClick={() => setBulkUnitColor(c)}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={batchUnitSelected.length === 0}
+                  onClick={() => {
+                    const sel = new Set(batchUnitSelected);
+                    setBatchUnits(
+                      batchUnits.map((u) => (sel.has(u.id) ? { ...u, color_tag: bulkUnitColor } : u))
+                    );
+                  }}
+                >
+                  套用色標
+                </button>
+                {snapshot.staff.length > 0 && (
+                  <>
+                    <span style={{ width: 1, height: 20, background: 'var(--border-subtle)' }} />
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                      {snapshot.staff.map((m) => {
+                        const chosen = bulkUnitControllerIds.includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            className={`btn btn-sm ${chosen ? 'btn-primary' : 'btn-secondary'}`}
+                            style={{ padding: '2px 7px', fontSize: 11.5 }}
+                            onClick={() =>
+                              setBulkUnitControllerIds(toggleControllerId(bulkUnitControllerIds, m.id))
+                            }
+                          >
+                            {chosen ? '✓ ' : ''}
+                            {m.name}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={batchUnitSelected.length === 0}
+                        onClick={() => {
+                          const sel = new Set(batchUnitSelected);
+                          setBatchUnits(
+                            batchUnits.map((u) =>
+                              sel.has(u.id) && !(u.group_type === 'white' && u.is_control_group)
+                                ? { ...u, controller_ids: [...bulkUnitControllerIds] }
+                                : u
+                            )
+                          );
+                        }}
+                      >
+                        套用場控負責
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
+                    {batchUnits && (
+                      <th style={{ width: 34 }}>
+                        <input
+                          type="checkbox"
+                          aria-label="全選演習編組"
+                          checked={
+                            batchUnits.length > 0 &&
+                            batchUnitSelected.length === batchUnits.length
+                          }
+                          onChange={(e) =>
+                            setBatchUnitSelected(
+                              e.target.checked ? batchUnits.map((u) => u.id) : []
+                            )
+                          }
+                        />
+                      </th>
+                    )}
                     <th>類別</th>
                     <th>編組名稱</th>
                     <th>代碼</th>
@@ -1198,6 +1454,20 @@ export function SetupView({
                   ) : batchUnits ? (
                     batchUnits.map((u, idx) => (
                       <tr key={u.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={batchUnitSelected.includes(u.id)}
+                            onChange={() =>
+                              setBatchUnitSelected((prev) =>
+                                prev.includes(u.id)
+                                  ? prev.filter((id) => id !== u.id)
+                                  : [...prev, u.id]
+                              )
+                            }
+                            aria-label={`勾選 ${u.name}`}
+                          />
+                        </td>
                         <td>
                           <select
                             className="select"
@@ -1807,7 +2077,10 @@ export function SetupView({
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        onClick={() => setBatchStaff(null)}
+                        onClick={() => {
+                          setBatchStaff(null);
+                          setBatchStaffSelected([]);
+                        }}
                       >
                         取消
                       </button>
@@ -1815,7 +2088,10 @@ export function SetupView({
                         type="button"
                         id="btn-save-batch-staff"
                         className="btn btn-primary btn-sm"
-                        onClick={handleSaveBatchStaff}
+                        onClick={() => {
+                          setBatchStaffSelected([]);
+                          void handleSaveBatchStaff();
+                        }}
                       >
                         <Save size={14} /> 全部儲存變更
                       </button>
@@ -1825,7 +2101,10 @@ export function SetupView({
                       type="button"
                       id="btn-batch-edit-staff"
                       className="btn btn-secondary btn-sm"
-                      onClick={startBatchEditStaff}
+                      onClick={() => {
+                        setBatchStaffSelected([]);
+                        startBatchEditStaff();
+                      }}
                     >
                       <Pencil size={14} /> 批次編輯
                     </button>
@@ -1833,13 +2112,124 @@ export function SetupView({
                 </div>
               )}
             </div>
+            {batchStaff && (
+              <div
+                style={{
+                  background: 'var(--brand-soft)',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <strong style={{ fontSize: 12.5, color: 'var(--brand-strong)' }}>
+                  {batchStaffSelected.length > 0
+                    ? `已勾選 ${batchStaffSelected.length} 人（一次套用至勾選人員）：`
+                    : '勾選左側核取方塊可一次修改多位人員：'}
+                </strong>
+                <select
+                  className="select"
+                  style={{ width: 'auto', minWidth: 115 }}
+                  value={bulkStaffRole}
+                  onChange={(e) => setBulkStaffRole(e.target.value as StaffRole)}
+                >
+                  <option value="chief_controller">總場控</option>
+                  <option value="instructor">場控教官</option>
+                  <option value="logistics">後勤道具組</option>
+                  <option value="participant">參演人員</option>
+                  <option value="observer">觀摩／長官</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={batchStaffSelected.length === 0}
+                  onClick={() => {
+                    const sel = new Set(batchStaffSelected);
+                    setBatchStaff(
+                      batchStaff.map((m) => (sel.has(m.id) ? { ...m, role: bulkStaffRole } : m))
+                    );
+                  }}
+                >
+                  套用角色
+                </button>
+                <span style={{ width: 1, height: 20, background: 'var(--border-subtle)' }} />
+                <select
+                  className="select"
+                  style={{ width: 'auto', minWidth: 125 }}
+                  value={bulkStaffUnitId}
+                  onChange={(e) => setBulkStaffUnitId(e.target.value)}
+                >
+                  <option value="">不限編組</option>
+                  {snapshot.units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={batchStaffSelected.length === 0}
+                  onClick={() => {
+                    const sel = new Set(batchStaffSelected);
+                    setBatchStaff(
+                      batchStaff.map((m) => (sel.has(m.id) ? { ...m, unit_id: bulkStaffUnitId } : m))
+                    );
+                  }}
+                >
+                  套用編組
+                </button>
+                <span style={{ width: 1, height: 20, background: 'var(--border-subtle)' }} />
+                <input
+                  className="input mono"
+                  style={{ width: 95 }}
+                  placeholder="頻道 CH-1"
+                  value={bulkStaffRadio}
+                  onChange={(e) => setBulkStaffRadio(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={batchStaffSelected.length === 0}
+                  onClick={() => {
+                    const sel = new Set(batchStaffSelected);
+                    setBatchStaff(
+                      batchStaff.map((m) =>
+                        sel.has(m.id) ? { ...m, radio_channel: bulkStaffRadio } : m
+                      )
+                    );
+                  }}
+                >
+                  套用頻道
+                </button>
+              </div>
+            )}
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
+                    {batchStaff && (
+                      <th style={{ width: 34 }}>
+                        <input
+                          type="checkbox"
+                          aria-label="全選工作人員"
+                          checked={
+                            batchStaff.length > 0 &&
+                            batchStaffSelected.length === batchStaff.length
+                          }
+                          onChange={(e) =>
+                            setBatchStaffSelected(
+                              e.target.checked ? batchStaff.map((m) => m.id) : []
+                            )
+                          }
+                        />
+                      </th>
+                    )}
                     <th>姓名</th>
                     <th>角色</th>
-                    <th>所屬單位</th>
+                    <th>所屬編組</th>
                     <th>無線電</th>
                     <th>電話</th>
                     <th>備註</th>
@@ -1856,6 +2246,20 @@ export function SetupView({
                   ) : batchStaff ? (
                     batchStaff.map((m, idx) => (
                       <tr key={m.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={batchStaffSelected.includes(m.id)}
+                            onChange={() =>
+                              setBatchStaffSelected((prev) =>
+                                prev.includes(m.id)
+                                  ? prev.filter((id) => id !== m.id)
+                                  : [...prev, m.id]
+                              )
+                            }
+                            aria-label={`勾選 ${m.name}`}
+                          />
+                        </td>
                         <td>
                           <input
                             className="input"
@@ -2248,7 +2652,10 @@ export function SetupView({
                       type="button"
                       id="btn-save-batch-scenes"
                       className="btn btn-primary btn-sm"
-                      onClick={handleSaveBatchScenes}
+                      onClick={() => {
+                        setBatchSceneSelected([]);
+                        void handleSaveBatchScenes();
+                      }}
                     >
                       <Save size={14} /> 全部儲存變更
                     </button>
@@ -2258,7 +2665,10 @@ export function SetupView({
                     type="button"
                     id="btn-batch-edit-scenes"
                     className="btn btn-secondary btn-sm"
-                    onClick={startBatchEditScenes}
+                    onClick={() => {
+                      setBatchSceneSelected([]);
+                      startBatchEditScenes();
+                    }}
                   >
                     <Pencil size={14} /> 批次編輯場景
                   </button>
@@ -2272,10 +2682,102 @@ export function SetupView({
               <div className="panel-header">
                 <h2 className="panel-title">批次編輯演習場景</h2>
               </div>
+              <div
+                style={{
+                  background: 'var(--brand-soft)',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <strong style={{ fontSize: 12.5, color: 'var(--brand-strong)' }}>
+                  {batchSceneSelected.length > 0
+                    ? `已勾選 ${batchSceneSelected.length} 個場景（一次套用參演編組）：`
+                    : '勾選左側核取方塊可一次修改多個場景的參演編組：'}
+                </strong>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {snapshot.units
+                    .filter((u) => !isControlGroupUnit(u))
+                    .map((u) => {
+                      const chosen = bulkSceneUnitIds.includes(u.id);
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          className={`btn btn-sm ${chosen ? 'btn-primary' : 'btn-secondary'}`}
+                          style={{ padding: '2px 7px', fontSize: 11.5 }}
+                          onClick={() =>
+                            setBulkSceneUnitIds(toggleControllerId(bulkSceneUnitIds, u.id))
+                          }
+                        >
+                          {chosen ? '✓ ' : ''}
+                          {u.name}
+                        </button>
+                      );
+                    })}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={batchSceneSelected.length === 0}
+                  onClick={() => {
+                    const sel = new Set(batchSceneSelected);
+                    setBatchScenes(
+                      batchScenes.map((sc) =>
+                        sel.has(sc.id)
+                          ? {
+                              ...sc,
+                              participating_unit_ids: Array.from(
+                                new Set([...sc.participating_unit_ids, ...bulkSceneUnitIds])
+                              ),
+                            }
+                          : sc
+                      )
+                    );
+                  }}
+                >
+                  加入至勾選場景
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={batchSceneSelected.length === 0}
+                  onClick={() => {
+                    const sel = new Set(batchSceneSelected);
+                    setBatchScenes(
+                      batchScenes.map((sc) =>
+                        sel.has(sc.id)
+                          ? { ...sc, participating_unit_ids: [...bulkSceneUnitIds] }
+                          : sc
+                      )
+                    );
+                  }}
+                >
+                  覆蓋勾選場景
+                </button>
+              </div>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
                     <tr>
+                      <th style={{ width: 34 }}>
+                        <input
+                          type="checkbox"
+                          aria-label="全選演習場景"
+                          checked={
+                            batchScenes.length > 0 &&
+                            batchSceneSelected.length === batchScenes.length
+                          }
+                          onChange={(e) =>
+                            setBatchSceneSelected(
+                              e.target.checked ? batchScenes.map((s) => s.id) : []
+                            )
+                          }
+                        />
+                      </th>
                       <th>順序</th>
                       <th>場景名稱 *</th>
                       <th>本場參演編組</th>
@@ -2287,6 +2789,20 @@ export function SetupView({
                   <tbody>
                     {batchScenes.map((sc, idx) => (
                       <tr key={sc.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={batchSceneSelected.includes(sc.id)}
+                            onChange={() =>
+                              setBatchSceneSelected((prev) =>
+                                prev.includes(sc.id)
+                                  ? prev.filter((id) => id !== sc.id)
+                                  : [...prev, sc.id]
+                              )
+                            }
+                            aria-label={`勾選 ${sc.title}`}
+                          />
+                        </td>
                         <td>
                           <input
                             className="input mono"
@@ -2642,8 +3158,8 @@ export function SetupView({
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                             <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
                               {batchChecklists?.sceneId === sc.id
-                                ? '直接修改下方內容後按「全部儲存變更」'
-                                : '點擊任一列即可單筆修改，或點右側「批次編輯檢核」一次修改全部'}
+                                ? '勾選多筆後可上方一次套用，或直接修改下方內容後按「全部儲存變更」'
+                                : '勾選可複製到其他場景或一次修改；點擊任一列可單筆編輯'}
                             </span>
                             <div style={{ display: 'flex', gap: 8 }}>
                               {batchChecklists?.sceneId === sc.id ? (
@@ -2651,7 +3167,10 @@ export function SetupView({
                                   <button
                                     type="button"
                                     className="btn btn-secondary btn-sm"
-                                    onClick={() => setBatchChecklists(null)}
+                                    onClick={() => {
+                                      setBatchChecklists(null);
+                                      setBatchChecklistSelected([]);
+                                    }}
                                   >
                                     取消
                                   </button>
@@ -2678,10 +3197,224 @@ export function SetupView({
                           </div>
                         )}
 
+                        {!readOnly &&
+                          batchChecklists?.sceneId !== sc.id &&
+                          selectedChecklists?.sceneId === sc.id &&
+                          selectedChecklists.ids.length > 0 && (
+                            <div
+                              style={{
+                                background: 'var(--brand-soft)',
+                                border: '1px solid var(--brand)',
+                                borderRadius: 'var(--radius-md)',
+                                padding: '10px 12px',
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                alignItems: 'center',
+                                gap: 8,
+                              }}
+                            >
+                              <strong style={{ fontSize: 13, color: 'var(--brand-strong)' }}>
+                                已選 {selectedChecklists.ids.length} 條項目
+                              </strong>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => setSelectedChecklists(null)}
+                              >
+                                取消選取
+                              </button>
+                              <span style={{ width: 1, height: 20, background: 'var(--border-subtle)' }} />
+                              <select
+                                className="select"
+                                style={{ width: 'auto', minWidth: 160 }}
+                                value={copyTargetSceneId}
+                                onChange={(e) => setCopyTargetSceneId(e.target.value)}
+                                aria-label="複製到目標場景"
+                              >
+                                <option value="">選擇目標場景…</option>
+                                {snapshot.scenes
+                                  .filter((s) => s.id !== sc.id)
+                                  .map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                      #{s.sort_order} {s.title}
+                                    </option>
+                                  ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => void handleCopySelectedChecklists(sc.id, sc.checklist_items)}
+                              >
+                                <Copy size={13} /> 複製到目標場景
+                              </button>
+                              <span style={{ width: 1, height: 20, background: 'var(--border-subtle)' }} />
+                              <select
+                                className="select"
+                                style={{ width: 'auto', minWidth: 140 }}
+                                value={bulkChecklistUnitId}
+                                onChange={(e) => setBulkChecklistUnitId(e.target.value)}
+                                aria-label="批次指定負責單位"
+                              >
+                                <option value="">全體／共同</option>
+                                {snapshot.units.map((u) => (
+                                  <option key={u.id} value={u.id}>
+                                    {u.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() =>
+                                  void handleBulkUpdateSelectedChecklists(sc.id, sc.checklist_items, {
+                                    unit_id: bulkChecklistUnitId ? Number(bulkChecklistUnitId) : null,
+                                  })
+                                }
+                              >
+                                套用單位
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() =>
+                                  void handleBulkUpdateSelectedChecklists(sc.id, sc.checklist_items, {
+                                    is_critical: true,
+                                  })
+                                }
+                              >
+                                設為關鍵
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() =>
+                                  void handleBulkUpdateSelectedChecklists(sc.id, sc.checklist_items, {
+                                    is_critical: false,
+                                  })
+                                }
+                              >
+                                設為一般
+                              </button>
+                            </div>
+                          )}
+
+                        {!readOnly &&
+                          batchChecklists?.sceneId === sc.id &&
+                          batchChecklistSelected.length > 0 && (
+                            <div
+                              style={{
+                                background: 'var(--brand-soft)',
+                                border: '1px solid var(--brand)',
+                                borderRadius: 'var(--radius-md)',
+                                padding: '10px 12px',
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                alignItems: 'center',
+                                gap: 8,
+                              }}
+                            >
+                              <strong style={{ fontSize: 13, color: 'var(--brand-strong)' }}>
+                                已勾選 {batchChecklistSelected.length} 條（套用後按全部儲存）
+                              </strong>
+                              <select
+                                className="select"
+                                style={{ width: 'auto', minWidth: 140 }}
+                                value={bulkChecklistUnitId}
+                                onChange={(e) => setBulkChecklistUnitId(e.target.value)}
+                              >
+                                <option value="">全體／共同</option>
+                                {snapshot.units.map((u) => (
+                                  <option key={u.id} value={u.id}>
+                                    {u.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                onClick={() => {
+                                  const sel = new Set(batchChecklistSelected);
+                                  setBatchChecklists({
+                                    ...batchChecklists,
+                                    items: batchChecklists.items.map((it) =>
+                                      sel.has(it.id) ? { ...it, unit_id: bulkChecklistUnitId } : it
+                                    ),
+                                  });
+                                }}
+                              >
+                                套用負責單位
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => {
+                                  const sel = new Set(batchChecklistSelected);
+                                  setBatchChecklists({
+                                    ...batchChecklists,
+                                    items: batchChecklists.items.map((it) =>
+                                      sel.has(it.id) ? { ...it, is_critical: true } : it
+                                    ),
+                                  });
+                                }}
+                              >
+                                設為關鍵
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => {
+                                  const sel = new Set(batchChecklistSelected);
+                                  setBatchChecklists({
+                                    ...batchChecklists,
+                                    items: batchChecklists.items.map((it) =>
+                                      sel.has(it.id) ? { ...it, is_critical: false } : it
+                                    ),
+                                  });
+                                }}
+                              >
+                                取消關鍵
+                              </button>
+                            </div>
+                          )}
+
                         <div className="table-wrap">
                           <table className="data-table">
                             <thead>
                               <tr>
+                                {!readOnly && (
+                                  <th style={{ width: 34 }}>
+                                    <input
+                                      type="checkbox"
+                                      aria-label="全選檢核項目"
+                                      checked={
+                                        batchChecklists?.sceneId === sc.id
+                                          ? batchChecklists.items.length > 0 &&
+                                            batchChecklistSelected.length === batchChecklists.items.length
+                                          : sc.checklist_items.length > 0 &&
+                                            selectedChecklists?.sceneId === sc.id &&
+                                            selectedChecklists.ids.length === sc.checklist_items.length
+                                      }
+                                      onChange={(e) => {
+                                        if (batchChecklists?.sceneId === sc.id) {
+                                          setBatchChecklistSelected(
+                                            e.target.checked
+                                              ? batchChecklists.items.map((i) => i.id)
+                                              : []
+                                          );
+                                        } else {
+                                          setSelectedChecklists(
+                                            e.target.checked
+                                              ? {
+                                                  sceneId: sc.id,
+                                                  ids: sc.checklist_items.map((i) => i.id),
+                                                }
+                                              : null
+                                          );
+                                        }
+                                      }}
+                                    />
+                                  </th>
+                                )}
                                 <th>順序</th>
                                 <th>檢核項目內容</th>
                                 <th>負責單位</th>
@@ -2695,6 +3428,20 @@ export function SetupView({
                               {batchChecklists?.sceneId === sc.id
                                 ? batchChecklists.items.map((item, idx) => (
                                     <tr key={item.id}>
+                                      <td>
+                                        <input
+                                          type="checkbox"
+                                          checked={batchChecklistSelected.includes(item.id)}
+                                          onChange={() =>
+                                            setBatchChecklistSelected((prev) =>
+                                              prev.includes(item.id)
+                                                ? prev.filter((id) => id !== item.id)
+                                                : [...prev, item.id]
+                                            )
+                                          }
+                                          aria-label={`勾選 ${item.title}`}
+                                        />
+                                      </td>
                                       <td className="mono">{idx + 1}</td>
                                       <td>
                                         <input
@@ -2789,6 +3536,19 @@ export function SetupView({
                                         }}
                                         onClick={() => openEditChecklistItem(item)}
                                       >
+                                        {!readOnly && (
+                                          <td onClick={(e) => e.stopPropagation()}>
+                                            <input
+                                              type="checkbox"
+                                              checked={
+                                                selectedChecklists?.sceneId === sc.id &&
+                                                selectedChecklists.ids.includes(item.id)
+                                              }
+                                              onChange={() => toggleSelectedChecklist(sc.id, item.id)}
+                                              aria-label={`選取 ${item.title}`}
+                                            />
+                                          </td>
+                                        )}
                                         <td className="mono" style={{ whiteSpace: 'nowrap' }}>
                                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                                             {!readOnly && (

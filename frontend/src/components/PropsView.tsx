@@ -55,6 +55,9 @@ export function PropsView({
     storage_location: string;
     notes: string;
   }> | null>(null);
+  const [batchPropSelected, setBatchPropSelected] = useState<number[]>([]);
+  const [bulkPropCategory, setBulkPropCategory] = useState('通訊設備');
+  const [bulkPropLocation, setBulkPropLocation] = useState('');
 
   const [checkoutTarget, setCheckoutTarget] = useState<PropItem | null>(null);
   const [returnTarget, setReturnTarget] = useState<{ prop: PropItem; checkout: PropCheckout } | null>(
@@ -403,13 +406,90 @@ export function PropsView({
               <div className="panel-header">
                 <h3 className="panel-title">批次編輯道具清單</h3>
                 <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                  修改完成後請點擊上方「全部儲存變更」
+                  勾選多筆後可上方一次套用，修改完成後請點擊「全部儲存變更」
                 </span>
+              </div>
+              <div
+                style={{
+                  background: 'var(--brand-soft)',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <strong style={{ fontSize: 12.5, color: 'var(--brand-strong)' }}>
+                  {batchPropSelected.length > 0
+                    ? `已勾選 ${batchPropSelected.length} 項（一次套用至勾選道具）：`
+                    : '勾選左側核取方塊可一次修改多項道具：'}
+                </strong>
+                <input
+                  className="input"
+                  style={{ width: 120 }}
+                  placeholder="分類"
+                  value={bulkPropCategory}
+                  onChange={(e) => setBulkPropCategory(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={batchPropSelected.length === 0}
+                  onClick={() => {
+                    const sel = new Set(batchPropSelected);
+                    setBatchProps(
+                      batchProps.map((p) =>
+                        sel.has(p.id) ? { ...p, category: bulkPropCategory } : p
+                      )
+                    );
+                  }}
+                >
+                  套用分類
+                </button>
+                <span style={{ width: 1, height: 20, background: 'var(--border-subtle)' }} />
+                <input
+                  className="input"
+                  style={{ width: 140 }}
+                  placeholder="存放位置"
+                  value={bulkPropLocation}
+                  onChange={(e) => setBulkPropLocation(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={batchPropSelected.length === 0}
+                  onClick={() => {
+                    const sel = new Set(batchPropSelected);
+                    setBatchProps(
+                      batchProps.map((p) =>
+                        sel.has(p.id) ? { ...p, storage_location: bulkPropLocation } : p
+                      )
+                    );
+                  }}
+                >
+                  套用存放位置
+                </button>
               </div>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
                     <tr>
+                      <th style={{ width: 34 }}>
+                        <input
+                          type="checkbox"
+                          aria-label="全選道具"
+                          checked={
+                            batchProps.length > 0 &&
+                            batchPropSelected.length === batchProps.length
+                          }
+                          onChange={(e) =>
+                            setBatchPropSelected(
+                              e.target.checked ? batchProps.map((p) => p.id) : []
+                            )
+                          }
+                        />
+                      </th>
                       <th>道具名稱 *</th>
                       <th>分類</th>
                       <th>總數量</th>
@@ -420,6 +500,20 @@ export function PropsView({
                   <tbody>
                     {batchProps.map((p, idx) => (
                       <tr key={p.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={batchPropSelected.includes(p.id)}
+                            onChange={() =>
+                              setBatchPropSelected((prev) =>
+                                prev.includes(p.id)
+                                  ? prev.filter((id) => id !== p.id)
+                                  : [...prev, p.id]
+                              )
+                            }
+                            aria-label={`勾選 ${p.name}`}
+                          />
+                        </td>
                         <td>
                           <input
                             className="input"
