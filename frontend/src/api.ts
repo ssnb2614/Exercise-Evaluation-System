@@ -326,6 +326,64 @@ export const api = {
           }),
         }),
 
+  updateScene: (
+    sceneId: number,
+    body: Partial<{
+      title: string;
+      planned_start: string;
+      planned_end: string;
+      description: string;
+      sort_order: number;
+    }>,
+    actor?: ActorIdentity
+  ) =>
+    isFirebaseMode()
+      ? firebaseApi
+          .updateScene(activeProjectIdContext, sceneId, body, actor)
+          .then(() => ({} as SceneItem))
+      : request<SceneItem>(`/api/scenes/${sceneId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            ...body,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        }),
+
+  batchUpdateScenes: async (
+    projectId: number,
+    items: Array<{
+      id: number;
+      sort_order: number;
+      title: string;
+      planned_start: string;
+      planned_end: string;
+      description: string;
+    }>,
+    actor?: ActorIdentity
+  ) => {
+    if (isFirebaseMode()) {
+      await firebaseApi.batchUpdateScenes(projectId, items, actor);
+      return;
+    }
+    await Promise.all(
+      items.map((item) =>
+        request<SceneItem>(`/api/scenes/${item.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            sort_order: item.sort_order,
+            title: item.title,
+            planned_start: item.planned_start,
+            planned_end: item.planned_end,
+            description: item.description,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        })
+      )
+    );
+  },
+
   changeSceneStatus: (sceneId: number, status: SceneStatus, actor?: ActorIdentity) =>
     isFirebaseMode()
       ? firebaseApi

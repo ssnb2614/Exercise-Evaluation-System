@@ -950,6 +950,70 @@ export const firebaseApi = {
     return { id, title: scene.title };
   },
 
+  async updateScene(
+    projectId: number,
+    sceneId: number,
+    body: Partial<{
+      title: string;
+      planned_start: string;
+      planned_end: string;
+      description: string;
+      sort_order: number;
+    }>,
+    actor?: ActorIdentity
+  ): Promise<void> {
+    const db = requireDb();
+    const ref = doc(subCol(db, projectId, 'scenes'), String(sceneId));
+    const updates: Record<string, unknown> = {};
+    if (body.title !== undefined) updates.title = body.title.trim();
+    if (body.planned_start !== undefined) updates.planned_start = body.planned_start.trim();
+    if (body.planned_end !== undefined) updates.planned_end = body.planned_end.trim();
+    if (body.description !== undefined) updates.description = body.description.trim();
+    if (body.sort_order !== undefined) updates.sort_order = body.sort_order;
+    await updateDoc(ref, updates);
+    await logActivity(
+      db,
+      projectId,
+      actor,
+      'scene.updated',
+      `更新演習場景「${body.title?.trim() || sceneId}」`
+    );
+  },
+
+  async batchUpdateScenes(
+    projectId: number,
+    items: Array<{
+      id: number;
+      sort_order: number;
+      title: string;
+      planned_start: string;
+      planned_end: string;
+      description: string;
+    }>,
+    actor?: ActorIdentity
+  ): Promise<void> {
+    const db = requireDb();
+    const batch = writeBatch(db);
+    for (const item of items) {
+      const ref = doc(subCol(db, projectId, 'scenes'), String(item.id));
+      batch.update(ref, {
+        sort_order: Number(item.sort_order) || 1,
+        title: item.title.trim(),
+        planned_start: item.planned_start.trim(),
+        planned_end: item.planned_end.trim(),
+        description: item.description.trim(),
+      });
+    }
+    await batch.commit();
+    await logActivity(
+      db,
+      projectId,
+      actor,
+      'scene.batch_updated',
+      `批次更新 ${items.length} 個演習場景`
+    );
+  },
+
   async changeSceneStatus(
     projectId: number,
     sceneId: number,

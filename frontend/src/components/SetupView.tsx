@@ -22,6 +22,7 @@ import {
   type ParticipatingUnit,
   type ProjectSnapshot,
   type ProjectStatus,
+  type SceneItem,
   type StaffMember,
   type StaffRole,
 } from '../types';
@@ -122,6 +123,22 @@ export function SetupView({
   const [scStart, setScStart] = useState('');
   const [scEnd, setScEnd] = useState('');
   const [scDesc, setScDesc] = useState('');
+  const [editingScene, setEditingScene] = useState<{
+    id: number;
+    sort_order: number;
+    title: string;
+    planned_start: string;
+    planned_end: string;
+    description: string;
+  } | null>(null);
+  const [batchScenes, setBatchScenes] = useState<Array<{
+    id: number;
+    sort_order: number;
+    title: string;
+    planned_start: string;
+    planned_end: string;
+    description: string;
+  }> | null>(null);
 
   // Per-scene checklist draft
   const [expandedSceneId, setExpandedSceneId] = useState<number | null>(
@@ -413,6 +430,71 @@ export function SetupView({
       onNotify(`已新增場景「${created.title}」`, 'ok');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '新增場景失敗', 'error');
+    }
+  };
+
+  const openEditScene = (sc: SceneItem) => {
+    if (readOnly) return;
+    setEditingScene({
+      id: sc.id,
+      sort_order: sc.sort_order,
+      title: sc.title,
+      planned_start: sc.planned_start,
+      planned_end: sc.planned_end,
+      description: sc.description,
+    });
+  };
+
+  const handleUpdateScene = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (readOnly || !editingScene || !editingScene.title.trim()) return;
+    try {
+      await api.updateScene(
+        editingScene.id,
+        {
+          sort_order: Number(editingScene.sort_order) || 1,
+          title: editingScene.title.trim(),
+          planned_start: editingScene.planned_start.trim(),
+          planned_end: editingScene.planned_end.trim(),
+          description: editingScene.description.trim(),
+        },
+        identity
+      );
+      setEditingScene(null);
+      await onRefresh();
+      onNotify('已更新場景設定', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '更新場景失敗', 'error');
+    }
+  };
+
+  const startBatchEditScenes = () => {
+    if (readOnly) return;
+    setBatchScenes(
+      snapshot.scenes.map((sc) => ({
+        id: sc.id,
+        sort_order: sc.sort_order,
+        title: sc.title,
+        planned_start: sc.planned_start,
+        planned_end: sc.planned_end,
+        description: sc.description,
+      }))
+    );
+  };
+
+  const handleSaveBatchScenes = async () => {
+    if (readOnly || !batchScenes) return;
+    if (batchScenes.some((sc) => !sc.title.trim())) {
+      onNotify('場景名稱不可空白', 'error');
+      return;
+    }
+    try {
+      await api.batchUpdateScenes(snapshot.project.id, batchScenes, identity);
+      setBatchScenes(null);
+      await onRefresh();
+      onNotify(`已批次更新 ${batchScenes.length} 個演習場景`, 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '批次更新場景失敗', 'error');
     }
   };
 
@@ -1526,116 +1608,263 @@ export function SetupView({
       {subTab === 'scenes' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* Add New Scene Panel */}
-          <section className="panel">
-            <div className="panel-header">
-              <h2 className="panel-title">新增演習場景</h2>
-            </div>
-            <form className="panel-body" onSubmit={handleAddScene}>
-              <div className="form-grid">
-                <div className="field-group full">
-                  <label className="field-label" htmlFor="scene-title-input">
-                    場景名稱 *
-                  </label>
-                  <input
-                    id="scene-title-input"
-                    className="input"
-                    placeholder="例如：情境五：二次災害應變與媒體聯防"
-                    value={scTitle}
-                    onChange={(e) => setScTitle(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="scene-start-input">
-                    預計開始時間
-                  </label>
-                  <input
-                    id="scene-start-input"
-                    className="input"
-                    type="datetime-local"
-                    value={scStart}
-                    onChange={(e) => setScStart(e.target.value)}
-                  />
-                </div>
-                <div className="field-group">
-                  <label className="field-label" htmlFor="scene-end-input">
-                    預計結束時間
-                  </label>
-                  <input
-                    id="scene-end-input"
-                    className="input"
-                    type="datetime-local"
-                    value={scEnd}
-                    onChange={(e) => setScEnd(e.target.value)}
-                  />
-                </div>
-                <div className="field-group full">
-                  <label className="field-label" htmlFor="scene-desc-input">
-                    場景說明／演練重點
-                  </label>
-                  <input
-                    id="scene-desc-input"
-                    className="input"
-                    placeholder="簡述此場景演練目標與應變內容"
-                    value={scDesc}
-                    onChange={(e) => setScDesc(e.target.value)}
-                  />
-                </div>
+          {!readOnly && (
+            <section className="panel">
+              <div className="panel-header">
+                <h2 className="panel-title">新增演習場景</h2>
               </div>
-              <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
-                <button type="submit" id="btn-add-scene" className="btn btn-primary">
-                  <Plus size={15} /> 建立新場景
-                </button>
-              </div>
-            </form>
-          </section>
-
-          {/* Existing Scenes & Checklist Editor */}
-          {snapshot.scenes.map((sc) => {
-            const isOpen = expandedSceneId === sc.id;
-            return (
-              <section key={sc.id} className="panel">
-                <div
-                  className="panel-header"
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => setExpandedSceneId(isOpen ? null : sc.id)}
-                >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span className="badge badge-brand mono">#{sc.sort_order}</span>
-                      <h3 className="panel-title">{sc.title}</h3>
-                      <span className="badge badge-neutral">
-                        {sc.checklist_items.length} 條檢核項目
-                      </span>
-                    </div>
-                    <div className="mono" style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 3 }}>
-                      預計時間：{formatPlannedRange(sc.planned_start, sc.planned_end)}
-                    </div>
+              <form className="panel-body" onSubmit={handleAddScene}>
+                <div className="form-grid">
+                  <div className="field-group full">
+                    <label className="field-label" htmlFor="scene-title-input">
+                      場景名稱 *
+                    </label>
+                    <input
+                      id="scene-title-input"
+                      className="input"
+                      placeholder="例如：情境五：二次災害應變與媒體聯防"
+                      value={scTitle}
+                      onChange={(e) => setScTitle(e.target.value)}
+                      required
+                    />
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="scene-start-input">
+                      預計開始時間
+                    </label>
+                    <input
+                      id="scene-start-input"
+                      className="input"
+                      type="datetime-local"
+                      value={scStart}
+                      onChange={(e) => setScStart(e.target.value)}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="scene-end-input">
+                      預計結束時間
+                    </label>
+                    <input
+                      id="scene-end-input"
+                      className="input"
+                      type="datetime-local"
+                      value={scEnd}
+                      onChange={(e) => setScEnd(e.target.value)}
+                    />
+                  </div>
+                  <div className="field-group full">
+                    <label className="field-label" htmlFor="scene-desc-input">
+                      場景說明／演練重點
+                    </label>
+                    <input
+                      id="scene-desc-input"
+                      className="input"
+                      placeholder="簡述此場景演練目標與應變內容"
+                      value={scDesc}
+                      onChange={(e) => setScDesc(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
+                  <button type="submit" id="btn-add-scene" className="btn btn-primary">
+                    <Plus size={15} /> 建立新場景
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {!readOnly && snapshot.scenes.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <span style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
+                {batchScenes
+                  ? '直接修改所有場景順序、名稱、起迄時間與說明後，點擊右側「全部儲存變更」'
+                  : '可點擊場景右側鉛筆圖示單筆編輯，或點「批次編輯場景」一次修改全部場景'}
+              </span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {batchScenes ? (
+                  <>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setExpandedSceneId(isOpen ? null : sc.id);
-                      }}
+                      onClick={() => setBatchScenes(null)}
                     >
-                      <ClipboardList size={14} /> {isOpen ? '收合檢核編輯' : '管理檢核項目'}
+                      取消
                     </button>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-icon"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteScene(sc.id, sc.title);
-                      }}
-                      aria-label={`刪除場景 ${sc.title}`}
+                      id="btn-save-batch-scenes"
+                      className="btn btn-primary btn-sm"
+                      onClick={handleSaveBatchScenes}
                     >
-                      <Trash2 size={15} />
+                      <Save size={14} /> 全部儲存變更
                     </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    id="btn-batch-edit-scenes"
+                    className="btn btn-secondary btn-sm"
+                    onClick={startBatchEditScenes}
+                  >
+                    <Pencil size={14} /> 批次編輯場景
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {batchScenes ? (
+            <section className="panel">
+              <div className="panel-header">
+                <h2 className="panel-title">批次編輯演習場景</h2>
+              </div>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>順序</th>
+                      <th>場景名稱 *</th>
+                      <th>預計開始</th>
+                      <th>預計結束</th>
+                      <th>場景說明</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {batchScenes.map((sc, idx) => (
+                      <tr key={sc.id}>
+                        <td>
+                          <input
+                            className="input mono"
+                            type="number"
+                            min={1}
+                            style={{ width: 68 }}
+                            value={sc.sort_order}
+                            onChange={(e) => {
+                              const next = [...batchScenes];
+                              next[idx] = { ...next[idx], sort_order: Number(e.target.value) };
+                              setBatchScenes(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ minWidth: 180 }}
+                            value={sc.title}
+                            onChange={(e) => {
+                              const next = [...batchScenes];
+                              next[idx] = { ...next[idx], title: e.target.value };
+                              setBatchScenes(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            type="datetime-local"
+                            value={sc.planned_start}
+                            onChange={(e) => {
+                              const next = [...batchScenes];
+                              next[idx] = { ...next[idx], planned_start: e.target.value };
+                              setBatchScenes(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            type="datetime-local"
+                            value={sc.planned_end}
+                            onChange={(e) => {
+                              const next = [...batchScenes];
+                              next[idx] = { ...next[idx], planned_end: e.target.value };
+                              setBatchScenes(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ minWidth: 180 }}
+                            value={sc.description}
+                            onChange={(e) => {
+                              const next = [...batchScenes];
+                              next[idx] = { ...next[idx], description: e.target.value };
+                              setBatchScenes(next);
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : (
+            /* Existing Scenes & Checklist Editor */
+            snapshot.scenes.map((sc) => {
+              const isOpen = expandedSceneId === sc.id;
+              return (
+                <section key={sc.id} className="panel">
+                  <div
+                    className="panel-header"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => setExpandedSceneId(isOpen ? null : sc.id)}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span className="badge badge-brand mono">#{sc.sort_order}</span>
+                        <h3 className="panel-title">{sc.title}</h3>
+                        <span className="badge badge-neutral">
+                          {sc.checklist_items.length} 條檢核項目
+                        </span>
+                      </div>
+                      <div className="mono" style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 3 }}>
+                        預計時間：{formatPlannedRange(sc.planned_start, sc.planned_end)}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedSceneId(isOpen ? null : sc.id);
+                        }}
+                      >
+                        <ClipboardList size={14} /> {isOpen ? '收合檢核編輯' : '管理檢核項目'}
+                      </button>
+                      {!readOnly && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditScene(sc);
+                            }}
+                            aria-label={`編輯場景 ${sc.title}`}
+                            title="編輯場景"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteScene(sc.id, sc.title);
+                            }}
+                            aria-label={`刪除場景 ${sc.title}`}
+                            title="刪除場景"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
 
                 {isOpen && (
                   <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -1890,7 +2119,8 @@ export function SetupView({
                 )}
               </section>
             );
-          })}
+          })
+          )}
 
           {editingChecklistItem && (
             <div className="modal-backdrop" role="dialog" aria-modal="true">
@@ -1972,6 +2202,122 @@ export function SetupView({
                       取消
                     </button>
                     <button type="submit" id="btn-save-edit-ci" className="btn btn-primary">
+                      儲存修改
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+          {editingScene && (
+            <div className="modal-backdrop" role="dialog" aria-modal="true">
+              <div className="modal-card" style={{ maxWidth: 520 }}>
+                <div className="modal-header">
+                  <h3>編輯演習場景</h3>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon"
+                    onClick={() => setEditingScene(null)}
+                    aria-label="關閉"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <form onSubmit={handleUpdateScene}>
+                  <div className="modal-body form-grid">
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-scene-order">
+                        場景順序
+                      </label>
+                      <input
+                        id="edit-scene-order"
+                        className="input mono"
+                        type="number"
+                        min={1}
+                        value={editingScene.sort_order}
+                        onChange={(e) =>
+                          setEditingScene({
+                            ...editingScene,
+                            sort_order: Number(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field-group full">
+                      <label className="field-label" htmlFor="edit-scene-title">
+                        場景名稱 *
+                      </label>
+                      <input
+                        id="edit-scene-title"
+                        className="input"
+                        value={editingScene.title}
+                        onChange={(e) =>
+                          setEditingScene({ ...editingScene, title: e.target.value })
+                        }
+                        required
+                        autoFocus
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-scene-start">
+                        預計開始時間
+                      </label>
+                      <input
+                        id="edit-scene-start"
+                        className="input"
+                        type="datetime-local"
+                        value={editingScene.planned_start}
+                        onChange={(e) =>
+                          setEditingScene({
+                            ...editingScene,
+                            planned_start: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-scene-end">
+                        預計結束時間
+                      </label>
+                      <input
+                        id="edit-scene-end"
+                        className="input"
+                        type="datetime-local"
+                        value={editingScene.planned_end}
+                        onChange={(e) =>
+                          setEditingScene({
+                            ...editingScene,
+                            planned_end: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field-group full">
+                      <label className="field-label" htmlFor="edit-scene-desc">
+                        場景說明／演練重點
+                      </label>
+                      <textarea
+                        id="edit-scene-desc"
+                        className="textarea"
+                        value={editingScene.description}
+                        onChange={(e) =>
+                          setEditingScene({
+                            ...editingScene,
+                            description: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="modal-footer">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setEditingScene(null)}
+                    >
+                      取消
+                    </button>
+                    <button type="submit" id="btn-save-edit-scene" className="btn btn-primary">
                       儲存修改
                     </button>
                   </div>
