@@ -4,11 +4,13 @@ import {
   ClipboardList,
   Layers,
   ListPlus,
+  Pencil,
   Plus,
   Save,
   Settings2,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { api } from '../api';
 import {
@@ -18,6 +20,7 @@ import {
   type ActorIdentity,
   type ProjectSnapshot,
   type ProjectStatus,
+  type StaffMember,
   type StaffRole,
 } from '../types';
 
@@ -68,6 +71,15 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
   const [sPhone, setSPhone] = useState('');
   const [sRadio, setSRadio] = useState('');
   const [sNotes, setSNotes] = useState('');
+  const [editingStaff, setEditingStaff] = useState<{
+    id: number;
+    name: string;
+    role: StaffRole;
+    unit_id: string;
+    phone: string;
+    radio_channel: string;
+    notes: string;
+  } | null>(null);
 
   // Scene form
   const [scTitle, setScTitle] = useState('');
@@ -175,6 +187,42 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
       onNotify('已新增工作人員', 'ok');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '新增工作人員失敗', 'error');
+    }
+  };
+
+  const openEditStaff = (m: StaffMember) => {
+    setEditingStaff({
+      id: m.id,
+      name: m.name,
+      role: m.role,
+      unit_id: m.unit_id ? String(m.unit_id) : '',
+      phone: m.phone,
+      radio_channel: m.radio_channel,
+      notes: m.notes,
+    });
+  };
+
+  const handleUpdateStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaff || !editingStaff.name.trim()) return;
+    try {
+      await api.updateStaff(
+        editingStaff.id,
+        {
+          name: editingStaff.name.trim(),
+          role: editingStaff.role,
+          unit_id: editingStaff.unit_id ? Number(editingStaff.unit_id) : null,
+          phone: editingStaff.phone.trim(),
+          radio_channel: editingStaff.radio_channel.trim(),
+          notes: editingStaff.notes.trim(),
+        },
+        identity
+      );
+      setEditingStaff(null);
+      await onRefresh();
+      onNotify('已更新工作人員資料', 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '更新工作人員失敗', 'error');
     }
   };
 
@@ -659,6 +707,9 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
           <section className="panel">
             <div className="panel-header">
               <h2 className="panel-title">工作人員與通聯名冊</h2>
+              <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                點擊任一列或編輯按鈕即可修改
+              </span>
             </div>
             <div className="table-wrap">
               <table className="data-table">
@@ -682,7 +733,11 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
                     </tr>
                   ) : (
                     snapshot.staff.map((m) => (
-                      <tr key={m.id}>
+                      <tr
+                        key={m.id}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => openEditStaff(m)}
+                      >
                         <td style={{ fontWeight: 700 }}>{m.name}</td>
                         <td>
                           <span className="badge badge-brand">
@@ -693,12 +748,25 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
                         <td className="mono">{m.radio_channel || '—'}</td>
                         <td className="mono">{m.phone || '—'}</td>
                         <td style={{ color: 'var(--ink-secondary)' }}>{m.notes || '—'}</td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td
+                          style={{ textAlign: 'right', whiteSpace: 'nowrap' }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-icon"
+                            onClick={() => openEditStaff(m)}
+                            aria-label={`編輯 ${m.name}`}
+                            title="編輯"
+                          >
+                            <Pencil size={15} />
+                          </button>
                           <button
                             type="button"
                             className="btn btn-ghost btn-icon"
                             onClick={() => handleDeleteStaff(m.id, m.name)}
                             aria-label={`刪除 ${m.name}`}
+                            title="刪除"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -710,6 +778,139 @@ export function SetupView({ snapshot, identity, onNotify, onRefresh }: SetupView
               </table>
             </div>
           </section>
+
+          {editingStaff && (
+            <div className="modal-backdrop" role="dialog" aria-modal="true">
+              <div className="modal-card" style={{ maxWidth: 500 }}>
+                <div className="modal-header">
+                  <h3>編輯工作人員 — {editingStaff.name}</h3>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon"
+                    onClick={() => setEditingStaff(null)}
+                    aria-label="關閉"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <form onSubmit={handleUpdateStaff}>
+                  <div className="modal-body form-grid">
+                    <div className="field-group full">
+                      <label className="field-label" htmlFor="edit-staff-name">
+                        姓名 *
+                      </label>
+                      <input
+                        id="edit-staff-name"
+                        className="input"
+                        value={editingStaff.name}
+                        onChange={(e) =>
+                          setEditingStaff({ ...editingStaff, name: e.target.value })
+                        }
+                        required
+                        autoFocus
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-staff-role">
+                        角色任務
+                      </label>
+                      <select
+                        id="edit-staff-role"
+                        className="select"
+                        value={editingStaff.role}
+                        onChange={(e) =>
+                          setEditingStaff({
+                            ...editingStaff,
+                            role: e.target.value as StaffRole,
+                          })
+                        }
+                      >
+                        <option value="chief_controller">總場控</option>
+                        <option value="instructor">場控教官</option>
+                        <option value="logistics">後勤道具組</option>
+                        <option value="participant">參演人員</option>
+                        <option value="observer">觀摩／長官</option>
+                      </select>
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-staff-unit">
+                        所屬單位
+                      </label>
+                      <select
+                        id="edit-staff-unit"
+                        className="select"
+                        value={editingStaff.unit_id}
+                        onChange={(e) =>
+                          setEditingStaff({ ...editingStaff, unit_id: e.target.value })
+                        }
+                      >
+                        <option value="">不限單位</option>
+                        {snapshot.units.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-staff-phone">
+                        聯絡電話
+                      </label>
+                      <input
+                        id="edit-staff-phone"
+                        className="input mono"
+                        value={editingStaff.phone}
+                        onChange={(e) =>
+                          setEditingStaff({ ...editingStaff, phone: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="edit-staff-radio">
+                        無線電頻道
+                      </label>
+                      <input
+                        id="edit-staff-radio"
+                        className="input mono"
+                        value={editingStaff.radio_channel}
+                        onChange={(e) =>
+                          setEditingStaff({
+                            ...editingStaff,
+                            radio_channel: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field-group full">
+                      <label className="field-label" htmlFor="edit-staff-notes">
+                        備註（駐點位置等）
+                      </label>
+                      <input
+                        id="edit-staff-notes"
+                        className="input"
+                        value={editingStaff.notes}
+                        onChange={(e) =>
+                          setEditingStaff({ ...editingStaff, notes: e.target.value })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="modal-footer">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setEditingStaff(null)}
+                    >
+                      取消
+                    </button>
+                    <button type="submit" id="btn-save-edit-staff" className="btn btn-primary">
+                      儲存修改
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

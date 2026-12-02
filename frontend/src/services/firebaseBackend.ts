@@ -739,6 +739,38 @@ export const firebaseApi = {
     await logActivity(db, projectId, actor, 'staff.created', `新增工作人員「${member.name}」`);
   },
 
+  async updateStaff(
+    projectId: number,
+    staffId: number,
+    body: Partial<{
+      unit_id: number | null;
+      name: string;
+      role: StaffRole;
+      phone: string;
+      radio_channel: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ): Promise<void> {
+    const db = requireDb();
+    const ref = doc(subCol(db, projectId, 'staff'), String(staffId));
+    const updates: Record<string, unknown> = {};
+    if (body.name !== undefined) updates.name = body.name.trim();
+    if (body.role !== undefined) updates.role = body.role;
+    if (body.unit_id !== undefined) updates.unit_id = body.unit_id;
+    if (body.phone !== undefined) updates.phone = body.phone.trim();
+    if (body.radio_channel !== undefined) updates.radio_channel = body.radio_channel.trim();
+    if (body.notes !== undefined) updates.notes = body.notes.trim();
+    await updateDoc(ref, updates);
+    await logActivity(
+      db,
+      projectId,
+      actor,
+      'staff.updated',
+      `更新工作人員「${body.name?.trim() || staffId}」`
+    );
+  },
+
   async deleteStaff(projectId: number, staffId: number): Promise<void> {
     const db = requireDb();
     await deleteDoc(doc(subCol(db, projectId, 'staff'), String(staffId)));

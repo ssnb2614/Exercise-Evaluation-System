@@ -174,6 +174,31 @@ export const api = {
           }),
         }),
 
+  updateStaff: (
+    staffId: number,
+    body: Partial<{
+      unit_id: number | null;
+      name: string;
+      role: StaffRole;
+      phone: string;
+      radio_channel: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ) =>
+    isFirebaseMode()
+      ? firebaseApi
+          .updateStaff(activeProjectIdContext, staffId, body, actor)
+          .then(() => ({} as StaffMember))
+      : request<StaffMember>(`/api/staff/${staffId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            ...body,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        }),
+
   deleteStaff: (staffId: number) =>
     isFirebaseMode()
       ? firebaseApi.deleteStaff(activeProjectIdContext, staffId)
