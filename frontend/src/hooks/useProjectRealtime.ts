@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, buildWebSocketUrl } from '../api';
+import {
+  api,
+  buildWebSocketUrl,
+  isFirebaseMode,
+  setActiveProjectIdContext,
+} from '../api';
+import { firebaseApi } from '../services/firebaseBackend';
 import type {
   ActivityLog,
   ActorIdentity,
@@ -97,7 +103,16 @@ export function useProjectRealtime(
     }, 2000);
   }, []);
 
+  const sessionIdRef = useRef(
+    `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+  );
+
+  useEffect(() => {
+    setActiveProjectIdContext(projectId);
+  }, [projectId]);
+
   const refreshSnapshot = useCallback(async () => {
+    if (isFirebaseMode()) return;
     try {
       const data = await api.getProjectSnapshot(projectId);
       setSnapshot(data);
@@ -110,9 +125,51 @@ export function useProjectRealtime(
   }, [projectId]);
 
   useEffect(() => {
+    if (isFirebaseMode()) return;
     setLoading(true);
     refreshSnapshot();
   }, [refreshSnapshot]);
+
+  // Firebase Firestore Real-time Listener Mode
+  useEffect(() => {
+    if (!isFirebaseMode()) return;
+    setLoading(true);
+    setConnectionState('connecting');
+    const unsubscribe = firebaseApi.subscribeProjectSnapshot(
+      projectId,
+      identity
+        ? {
+            sessionId: sessionIdRef.current,
+            actor_name: identity.actor_name,
+            actor_role: identity.actor_role,
+            unit_id: identity.unit_id,
+            current_view: activeTab,
+          }
+        : null,
+      {
+        onSnapshot: (snap) => {
+          setSnapshot(snap);
+          setError(null);
+          setLoading(false);
+        },
+        onError: (err) => {
+          setError(err.message);
+          setLoading(false);
+          setConnectionState('reconnecting');
+        },
+        onConnected: () => {
+          setConnectionState('connected');
+        },
+      }
+    );
+    return () => unsubscribe();
+  }, [
+    projectId,
+    identity?.actor_name,
+    identity?.actor_role,
+    identity?.unit_id,
+    activeTab,
+  ]);
 
   useEffect(() => {
     if (!snapshot || !identity) {
@@ -123,9 +180,9 @@ export function useProjectRealtime(
     unitNameRef.current = found ? found.name : '';
   }, [snapshot, identity]);
 
-  // Connect WebSocket once user has chosen an identity
+  // Connect WebSocket once user has chosen an identity (non-Firebase local/server mode)
   useEffect(() => {
-    if (!identity) return;
+    if (isFirebaseMode() || !identity) return;
     let disposed = false;
 
     const connect = () => {

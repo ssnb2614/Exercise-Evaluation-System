@@ -11,9 +11,9 @@ interface ShareModalProps {
 
 export function ShareModal({ projectId, projectName, accessCode, onClose }: ShareModalProps) {
   const [copiedKey, setCopiedKey] = useState<string>('');
-  const origin = window.location.origin;
-  const fieldUrl = `${origin}/projects/${projectId}?view=field`;
-  const commandUrl = `${origin}/projects/${projectId}?view=command`;
+  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+  const fieldUrl = `${baseUrl}#/projects/${projectId}?view=field`;
+  const commandUrl = `${baseUrl}#/projects/${projectId}?view=command`;
 
   const copyLink = async (key: string, url: string) => {
     try {

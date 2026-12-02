@@ -67,6 +67,135 @@ export function ReportView({ snapshot }: ReportViewProps) {
     return `${Math.max(0, diff)} 分鐘`;
   };
 
+  const handleExportCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const row = (cols: unknown[]) => cols.map(esc).join(',');
+    const lines: string[] = [];
+
+    lines.push(row(['=== 演習專案基本資訊 ===']));
+    lines.push(row(['專案名稱', snapshot.project.name]));
+    lines.push(row(['演習時間', `${snapshot.project.start_time} ~ ${snapshot.project.end_time}`]));
+    lines.push(row(['演習地點', snapshot.project.location]));
+    lines.push(row(['負責人', snapshot.project.director]));
+    lines.push(
+      row([
+        '檢核完成率',
+        `${snapshot.metrics.completion_rate}% (${snapshot.metrics.checklist_completed}/${snapshot.metrics.checklist_total})`,
+      ])
+    );
+    lines.push('');
+    lines.push(row(['=== 場景與檢核項目清單 ===']));
+    lines.push(
+      row([
+        '場景順序',
+        '場景名稱',
+        '預計開始',
+        '預計結束',
+        '實際開始',
+        '實際結束',
+        '場景狀態',
+        '負責單位',
+        '檢核項目',
+        '關鍵項目',
+        '檢核狀態',
+        '勾選者',
+        '勾選時間',
+        '備註',
+      ])
+    );
+    for (const sc of snapshot.scenes) {
+      if (!sc.checklist_items.length) {
+        lines.push(
+          row([
+            sc.sort_order,
+            sc.title,
+            sc.planned_start,
+            sc.planned_end,
+            sc.actual_start || '',
+            sc.actual_end || '',
+            SCENE_STATUS_LABELS[sc.status],
+            '',
+            '(無檢核項目)',
+            '',
+            '',
+            '',
+            '',
+            '',
+          ])
+        );
+      }
+      for (const item of sc.checklist_items) {
+        lines.push(
+          row([
+            sc.sort_order,
+            sc.title,
+            sc.planned_start,
+            sc.planned_end,
+            sc.actual_start || '',
+            sc.actual_end || '',
+            SCENE_STATUS_LABELS[sc.status],
+            item.unit_id ? unitMap.get(item.unit_id) || '全體/未指定' : '全體/未指定',
+            item.title,
+            item.is_critical ? '是' : '否',
+            item.status,
+            item.checked_by,
+            item.checked_at || '',
+            item.note,
+          ])
+        );
+      }
+    }
+    lines.push('');
+    lines.push(row(['=== 演習道具借出與繳回清點紀錄 ===']));
+    lines.push(
+      row([
+        '道具名稱',
+        '分類',
+        '總數',
+        '剩餘庫存',
+        '借用單位',
+        '借用人',
+        '借出數量',
+        '已歸還數量',
+        '清點狀態',
+        '清點人員',
+        '備註',
+      ])
+    );
+    for (const prop of snapshot.props) {
+      if (!prop.checkouts.length) {
+        lines.push(
+          row([prop.name, prop.category, prop.total_quantity, prop.available_quantity, '', '', 0, 0, '未借出', '', prop.notes])
+        );
+      }
+      for (const co of prop.checkouts) {
+        lines.push(
+          row([
+            prop.name,
+            prop.category,
+            prop.total_quantity,
+            prop.available_quantity,
+            co.unit_id ? unitMap.get(co.unit_id) || '' : '',
+            co.borrower_name,
+            co.quantity_out,
+            co.quantity_returned,
+            PROP_CHECKOUT_LABELS[co.status],
+            co.verified_by,
+            co.condition_note,
+          ])
+        );
+      }
+    }
+
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `exercise-report-${snapshot.project.id}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Report Header & Export Controls */}
@@ -84,14 +213,14 @@ export function ReportView({ snapshot }: ReportViewProps) {
             </div>
           </div>
           <div className="no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <a
+            <button
+              type="button"
               id="btn-export-csv"
               className="btn btn-primary"
-              href={`/api/projects/${snapshot.project.id}/export.csv`}
-              download
+              onClick={handleExportCsv}
             >
               <Download size={15} /> 匯出 CSV（Excel 相容）
-            </a>
+            </button>
             <button
               type="button"
               id="btn-print-report"
