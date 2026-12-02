@@ -861,6 +861,42 @@ export const firebaseApi = {
     );
   },
 
+  async batchUpdateStaff(
+    projectId: number,
+    items: Array<{
+      id: number;
+      name: string;
+      role: StaffRole;
+      unit_id: number | null;
+      phone: string;
+      radio_channel: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ): Promise<void> {
+    const db = requireDb();
+    const batch = writeBatch(db);
+    for (const item of items) {
+      const ref = doc(subCol(db, projectId, 'staff'), String(item.id));
+      batch.update(ref, {
+        name: item.name.trim(),
+        role: item.role,
+        unit_id: item.unit_id,
+        phone: item.phone.trim(),
+        radio_channel: item.radio_channel.trim(),
+        notes: item.notes.trim(),
+      });
+    }
+    await batch.commit();
+    await logActivity(
+      db,
+      projectId,
+      actor,
+      'staff.batch_updated',
+      `批次更新 ${items.length} 位工作人員`
+    );
+  },
+
   async deleteStaff(projectId: number, staffId: number): Promise<void> {
     const db = requireDb();
     await deleteDoc(doc(subCol(db, projectId, 'staff'), String(staffId)));

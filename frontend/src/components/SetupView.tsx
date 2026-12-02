@@ -107,6 +107,15 @@ export function SetupView({
     radio_channel: string;
     notes: string;
   } | null>(null);
+  const [batchStaff, setBatchStaff] = useState<Array<{
+    id: number;
+    name: string;
+    role: StaffRole;
+    unit_id: string;
+    phone: string;
+    radio_channel: string;
+    notes: string;
+  }> | null>(null);
 
   // Scene form
   const [scTitle, setScTitle] = useState('');
@@ -325,6 +334,49 @@ export function SetupView({
       onNotify('已更新工作人員資料', 'ok');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '更新工作人員失敗', 'error');
+    }
+  };
+
+  const startBatchEditStaff = () => {
+    if (readOnly) return;
+    setBatchStaff(
+      snapshot.staff.map((m) => ({
+        id: m.id,
+        name: m.name,
+        role: m.role,
+        unit_id: m.unit_id ? String(m.unit_id) : '',
+        phone: m.phone,
+        radio_channel: m.radio_channel,
+        notes: m.notes,
+      }))
+    );
+  };
+
+  const handleSaveBatchStaff = async () => {
+    if (readOnly || !batchStaff) return;
+    if (batchStaff.some((m) => !m.name.trim())) {
+      onNotify('工作人員姓名不可空白', 'error');
+      return;
+    }
+    try {
+      await api.batchUpdateStaff(
+        snapshot.project.id,
+        batchStaff.map((m) => ({
+          id: m.id,
+          name: m.name.trim(),
+          role: m.role,
+          unit_id: m.unit_id ? Number(m.unit_id) : null,
+          phone: m.phone.trim(),
+          radio_channel: m.radio_channel.trim(),
+          notes: m.notes.trim(),
+        })),
+        identity
+      );
+      setBatchStaff(null);
+      await onRefresh();
+      onNotify(`已批次更新 ${batchStaff.length} 位工作人員`, 'ok');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : '批次更新工作人員失敗', 'error');
     }
   };
 
@@ -1134,10 +1186,46 @@ export function SetupView({
 
           <section className="panel">
             <div className="panel-header">
-              <h2 className="panel-title">工作人員與通聯名冊</h2>
-              <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                點擊任一列或編輯按鈕即可修改
-              </span>
+              <div>
+                <h2 className="panel-title">工作人員與通聯名冊</h2>
+                {!readOnly && !batchStaff && (
+                  <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                    點擊任一列即可單筆修改，或點右側「批次編輯」一次修改全部
+                  </span>
+                )}
+              </div>
+              {!readOnly && snapshot.staff.length > 0 && (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {batchStaff ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setBatchStaff(null)}
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-save-batch-staff"
+                        className="btn btn-primary btn-sm"
+                        onClick={handleSaveBatchStaff}
+                      >
+                        <Save size={14} /> 全部儲存變更
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      id="btn-batch-edit-staff"
+                      className="btn btn-secondary btn-sm"
+                      onClick={startBatchEditStaff}
+                    >
+                      <Pencil size={14} /> 批次編輯
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="table-wrap">
               <table className="data-table">
@@ -1149,7 +1237,7 @@ export function SetupView({
                     <th>無線電</th>
                     <th>電話</th>
                     <th>備註</th>
-                    <th style={{ textAlign: 'right' }}>操作</th>
+                    {!readOnly && !batchStaff && <th style={{ textAlign: 'right' }}>操作</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -1159,12 +1247,102 @@ export function SetupView({
                         尚未建立工作人員名冊
                       </td>
                     </tr>
+                  ) : batchStaff ? (
+                    batchStaff.map((m, idx) => (
+                      <tr key={m.id}>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ minWidth: 100 }}
+                            value={m.name}
+                            onChange={(e) => {
+                              const next = [...batchStaff];
+                              next[idx] = { ...next[idx], name: e.target.value };
+                              setBatchStaff(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <select
+                            className="select"
+                            style={{ minWidth: 115 }}
+                            value={m.role}
+                            onChange={(e) => {
+                              const next = [...batchStaff];
+                              next[idx] = { ...next[idx], role: e.target.value as StaffRole };
+                              setBatchStaff(next);
+                            }}
+                          >
+                            <option value="chief_controller">總場控</option>
+                            <option value="instructor">場控教官</option>
+                            <option value="logistics">後勤道具組</option>
+                            <option value="participant">參演人員</option>
+                            <option value="observer">觀摩／長官</option>
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            className="select"
+                            style={{ minWidth: 120 }}
+                            value={m.unit_id}
+                            onChange={(e) => {
+                              const next = [...batchStaff];
+                              next[idx] = { ...next[idx], unit_id: e.target.value };
+                              setBatchStaff(next);
+                            }}
+                          >
+                            <option value="">不限單位</option>
+                            {snapshot.units.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td>
+                          <input
+                            className="input mono"
+                            style={{ width: 85 }}
+                            value={m.radio_channel}
+                            onChange={(e) => {
+                              const next = [...batchStaff];
+                              next[idx] = { ...next[idx], radio_channel: e.target.value };
+                              setBatchStaff(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input mono"
+                            style={{ width: 120 }}
+                            value={m.phone}
+                            onChange={(e) => {
+                              const next = [...batchStaff];
+                              next[idx] = { ...next[idx], phone: e.target.value };
+                              setBatchStaff(next);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input"
+                            style={{ minWidth: 130 }}
+                            value={m.notes}
+                            onChange={(e) => {
+                              const next = [...batchStaff];
+                              next[idx] = { ...next[idx], notes: e.target.value };
+                              setBatchStaff(next);
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    ))
                   ) : (
                     snapshot.staff.map((m) => (
                       <tr
                         key={m.id}
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => openEditStaff(m)}
+                        style={{ cursor: readOnly ? 'default' : 'pointer' }}
+                        onClick={() => !readOnly && openEditStaff(m)}
                       >
                         <td style={{ fontWeight: 700 }}>{m.name}</td>
                         <td>
@@ -1176,29 +1354,31 @@ export function SetupView({
                         <td className="mono">{m.radio_channel || '—'}</td>
                         <td className="mono">{m.phone || '—'}</td>
                         <td style={{ color: 'var(--ink-secondary)' }}>{m.notes || '—'}</td>
-                        <td
-                          style={{ textAlign: 'right', whiteSpace: 'nowrap' }}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-icon"
-                            onClick={() => openEditStaff(m)}
-                            aria-label={`編輯 ${m.name}`}
-                            title="編輯"
+                        {!readOnly && (
+                          <td
+                            style={{ textAlign: 'right', whiteSpace: 'nowrap' }}
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-icon"
-                            onClick={() => handleDeleteStaff(m.id, m.name)}
-                            aria-label={`刪除 ${m.name}`}
-                            title="刪除"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </td>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-icon"
+                              onClick={() => openEditStaff(m)}
+                              aria-label={`編輯 ${m.name}`}
+                              title="編輯"
+                            >
+                              <Pencil size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-icon"
+                              onClick={() => handleDeleteStaff(m.id, m.name)}
+                              aria-label={`刪除 ${m.name}`}
+                              title="刪除"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))
                   )}

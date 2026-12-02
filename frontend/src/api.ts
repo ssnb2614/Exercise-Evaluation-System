@@ -262,6 +262,42 @@ export const api = {
           }),
         }),
 
+  batchUpdateStaff: async (
+    projectId: number,
+    items: Array<{
+      id: number;
+      name: string;
+      role: StaffRole;
+      unit_id: number | null;
+      phone: string;
+      radio_channel: string;
+      notes: string;
+    }>,
+    actor?: ActorIdentity
+  ) => {
+    if (isFirebaseMode()) {
+      await firebaseApi.batchUpdateStaff(projectId, items, actor);
+      return;
+    }
+    await Promise.all(
+      items.map((item) =>
+        request<StaffMember>(`/api/staff/${item.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: item.name,
+            role: item.role,
+            unit_id: item.unit_id,
+            phone: item.phone,
+            radio_channel: item.radio_channel,
+            notes: item.notes,
+            actor_name: actor?.actor_name || '總場控',
+            actor_role: actor?.actor_role || 'chief_controller',
+          }),
+        })
+      )
+    );
+  },
+
   deleteStaff: (staffId: number) =>
     isFirebaseMode()
       ? firebaseApi.deleteStaff(activeProjectIdContext, staffId)
