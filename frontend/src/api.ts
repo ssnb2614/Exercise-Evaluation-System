@@ -320,6 +320,7 @@ export const api = {
       title: string;
       planned_start: string;
       planned_end: string;
+      participating_unit_ids?: number[];
       description: string;
       sort_order?: number;
     },
@@ -342,6 +343,7 @@ export const api = {
       title: string;
       planned_start: string;
       planned_end: string;
+      participating_unit_ids: number[];
       description: string;
       sort_order: number;
     }>,
@@ -368,6 +370,7 @@ export const api = {
       title: string;
       planned_start: string;
       planned_end: string;
+      participating_unit_ids: number[];
       description: string;
     }>,
     actor?: ActorIdentity
@@ -385,6 +388,7 @@ export const api = {
             title: item.title,
             planned_start: item.planned_start,
             planned_end: item.planned_end,
+            participating_unit_ids: item.participating_unit_ids,
             description: item.description,
             actor_name: actor?.actor_name || '總場控',
             actor_role: actor?.actor_role || 'chief_controller',

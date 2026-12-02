@@ -126,12 +126,14 @@ export function SetupView({
   const [scStart, setScStart] = useState('');
   const [scEnd, setScEnd] = useState('');
   const [scDesc, setScDesc] = useState('');
+  const [scUnitIds, setScUnitIds] = useState<number[]>([]);
   const [editingScene, setEditingScene] = useState<{
     id: number;
     sort_order: number;
     title: string;
     planned_start: string;
     planned_end: string;
+    participating_unit_ids: number[];
     description: string;
   } | null>(null);
   const [batchScenes, setBatchScenes] = useState<Array<{
@@ -140,6 +142,7 @@ export function SetupView({
     title: string;
     planned_start: string;
     planned_end: string;
+    participating_unit_ids: number[];
     description: string;
   }> | null>(null);
 
@@ -437,6 +440,7 @@ export function SetupView({
           title: scTitle.trim(),
           planned_start: scStart,
           planned_end: scEnd,
+          participating_unit_ids: scUnitIds,
           description: scDesc.trim(),
         },
         identity
@@ -445,6 +449,7 @@ export function SetupView({
       setScStart('');
       setScEnd('');
       setScDesc('');
+      setScUnitIds([]);
       setExpandedSceneId(created.id);
       onNotify(`已新增場景「${created.title}」`, 'ok');
     } catch (err) {
@@ -460,6 +465,7 @@ export function SetupView({
       title: sc.title,
       planned_start: sc.planned_start,
       planned_end: sc.planned_end,
+      participating_unit_ids: sc.participating_unit_ids || [],
       description: sc.description,
     });
   };
@@ -475,6 +481,7 @@ export function SetupView({
           title: editingScene.title.trim(),
           planned_start: editingScene.planned_start.trim(),
           planned_end: editingScene.planned_end.trim(),
+          participating_unit_ids: editingScene.participating_unit_ids,
           description: editingScene.description.trim(),
         },
         identity
@@ -496,6 +503,7 @@ export function SetupView({
         title: sc.title,
         planned_start: sc.planned_start,
         planned_end: sc.planned_end,
+        participating_unit_ids: sc.participating_unit_ids || [],
         description: sc.description,
       }))
     );
@@ -1785,6 +1793,33 @@ export function SetupView({
                     />
                   </div>
                   <div className="field-group full">
+                    <span className="field-label">
+                      本場參演單位（勾選後將自動帶入各單位的「準備」稽核項目；未勾選則預設全體參演）
+                    </span>
+                    {snapshot.units.length === 0 ? (
+                      <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                        尚未建立參演單位
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {snapshot.units.map((u) => {
+                          const selected = scUnitIds.includes(u.id);
+                          return (
+                            <button
+                              key={u.id}
+                              type="button"
+                              className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                              onClick={() => setScUnitIds(toggleControllerId(scUnitIds, u.id))}
+                            >
+                              {selected ? '✓ ' : ''}
+                              {u.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <div className="field-group full">
                     <label className="field-label" htmlFor="scene-desc-input">
                       場景說明／演練重點
                     </label>
@@ -1857,6 +1892,7 @@ export function SetupView({
                     <tr>
                       <th>順序</th>
                       <th>場景名稱 *</th>
+                      <th>本場參演單位</th>
                       <th>預計開始</th>
                       <th>預計結束</th>
                       <th>場景說明</th>
@@ -1882,7 +1918,7 @@ export function SetupView({
                         <td>
                           <input
                             className="input"
-                            style={{ minWidth: 180 }}
+                            style={{ minWidth: 160 }}
                             value={sc.title}
                             onChange={(e) => {
                               const next = [...batchScenes];
@@ -1890,6 +1926,35 @@ export function SetupView({
                               setBatchScenes(next);
                             }}
                           />
+                        </td>
+                        <td style={{ minWidth: 180 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                            {snapshot.units.map((u) => {
+                              const selected = sc.participating_unit_ids.includes(u.id);
+                              return (
+                                <button
+                                  key={u.id}
+                                  type="button"
+                                  className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                                  style={{ padding: '2px 7px', fontSize: 11.5 }}
+                                  onClick={() => {
+                                    const next = [...batchScenes];
+                                    next[idx] = {
+                                      ...next[idx],
+                                      participating_unit_ids: toggleControllerId(
+                                        sc.participating_unit_ids,
+                                        u.id
+                                      ),
+                                    };
+                                    setBatchScenes(next);
+                                  }}
+                                >
+                                  {selected ? '✓ ' : ''}
+                                  {u.name}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </td>
                         <td>
                           <input
@@ -1918,7 +1983,7 @@ export function SetupView({
                         <td>
                           <input
                             className="input"
-                            style={{ minWidth: 180 }}
+                            style={{ minWidth: 150 }}
                             value={sc.description}
                             onChange={(e) => {
                               const next = [...batchScenes];
@@ -1937,6 +2002,10 @@ export function SetupView({
             /* Existing Scenes & Checklist Editor */
             snapshot.scenes.map((sc) => {
               const isOpen = expandedSceneId === sc.id;
+              const sceneUnits =
+                sc.participating_unit_ids && sc.participating_unit_ids.length > 0
+                  ? snapshot.units.filter((u) => sc.participating_unit_ids!.includes(u.id))
+                  : snapshot.units;
               return (
                 <section key={sc.id} className="panel">
                   <div
@@ -1950,6 +2019,9 @@ export function SetupView({
                         <h3 className="panel-title">{sc.title}</h3>
                         <span className="badge badge-neutral">
                           {sc.checklist_items.length} 條檢核項目
+                        </span>
+                        <span className="badge badge-ok">
+                          參演 {sceneUnits.length} 組
                         </span>
                       </div>
                       <div className="mono" style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 3 }}>
@@ -2000,6 +2072,37 @@ export function SetupView({
 
                 {isOpen && (
                   <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    {/* Auto-generated Preparation Readiness Items for Participating Units */}
+                    <div
+                      style={{
+                        background: 'var(--ok-bg)',
+                        border: '1px solid hsl(152, 42%, 82%)',
+                        borderRadius: 'var(--radius-md)',
+                        padding: '10px 14px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ok)' }}>
+                        自動帶入之「準備」稽核項目（依本場參演單位產生）：
+                      </div>
+                      {sceneUnits.length === 0 ? (
+                        <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                          尚未設定參演單位
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {sceneUnits.map((u) => (
+                            <span key={u.id} className="unit-tag" style={{ background: '#ffffff' }}>
+                              <span className="unit-dot" style={{ background: u.color_tag }} />
+                              【準備】{u.name} 準備就緒確認
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
                     {/* Add checklist item form */}
                     <form
                       onSubmit={(e) => handleAddChecklist(e, sc.id)}
@@ -2423,6 +2526,41 @@ export function SetupView({
                           })
                         }
                       />
+                    </div>
+                    <div className="field-group full">
+                      <span className="field-label">
+                        本場參演單位（勾選後自動帶入「準備」稽核項目；未勾選預設全體）
+                      </span>
+                      {snapshot.units.length === 0 ? (
+                        <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                          尚未建立參演單位
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {snapshot.units.map((u) => {
+                            const selected = editingScene.participating_unit_ids.includes(u.id);
+                            return (
+                              <button
+                                key={u.id}
+                                type="button"
+                                className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-secondary'}`}
+                                onClick={() =>
+                                  setEditingScene({
+                                    ...editingScene,
+                                    participating_unit_ids: toggleControllerId(
+                                      editingScene.participating_unit_ids,
+                                      u.id
+                                    ),
+                                  })
+                                }
+                              >
+                                {selected ? '✓ ' : ''}
+                                {u.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                     <div className="field-group full">
                       <label className="field-label" htmlFor="edit-scene-desc">

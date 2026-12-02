@@ -235,6 +235,7 @@ class SceneCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     planned_start: str = ""
     planned_end: str = ""
+    participating_unit_ids: list[int] = Field(default_factory=list)
     description: str = ""
     sort_order: int | None = None
     actor_name: str = "總場控"
@@ -245,6 +246,7 @@ class SceneUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     planned_start: str | None = None
     planned_end: str | None = None
+    participating_unit_ids: list[int] | None = None
     description: str | None = None
     sort_order: int | None = None
     status: SceneStatus | None = None
@@ -270,6 +272,7 @@ class SceneOut(BaseModel):
     actual_start: datetime | None
     actual_end: datetime | None
     status: str
+    participating_unit_ids: list[int] = []
     description: str
     readiness_records: list[ReadinessOut] = []
     checklist_items: list[ChecklistOut] = []

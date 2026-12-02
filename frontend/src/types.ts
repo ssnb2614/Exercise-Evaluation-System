@@ -108,6 +108,7 @@ export interface SceneItem {
   actual_start: string | null;
   actual_end: string | null;
   status: SceneStatus;
+  participating_unit_ids?: number[];
   description: string;
   readiness_records: ReadinessRecord[];
   checklist_items: ChecklistItem[];

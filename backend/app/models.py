@@ -96,6 +96,7 @@ class Scene(Base):
     actual_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     actual_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
+    participating_unit_ids_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
 
     project: Mapped["ExerciseProject"] = relationship(back_populates="scenes")

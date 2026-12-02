@@ -203,6 +203,20 @@ export function CommandCenterView({
     return sc?.readiness_records.find((r) => r.unit_id === unitId);
   };
 
+  const getSceneUnits = (_sceneId: number, unitIds?: number[]) => {
+    if (unitIds && unitIds.length > 0) {
+      const set = new Set(unitIds);
+      return snapshot.units.filter((u) => set.has(u.id));
+    }
+    return snapshot.units;
+  };
+
+  const isSceneAllReady = (sceneId: number, unitIds?: number[]) => {
+    const units = getSceneUnits(sceneId, unitIds);
+    if (units.length === 0) return false;
+    return units.every((u) => getReadinessForUnit(sceneId, u.id)?.status === 'ready');
+  };
+
   return (
     <div>
       {/* Top KPI Strip */}
@@ -329,30 +343,35 @@ export function CommandCenterView({
                 const pct = total ? Math.round((done / total) * 100) : 0;
                 const isSelected = currentScene?.id === sc.id;
                 const isFlashing = flashKeys.has(`scene-${sc.id}`);
+                const allReady = sc.status === 'pending' && isSceneAllReady(sc.id, sc.participating_unit_ids);
 
                 return (
                   <button
                     key={sc.id}
                     type="button"
                     id={`btn-select-scene-${sc.id}`}
-                    className={`scene-nav-item ${isSelected ? 'selected' : ''} ${isFlashing ? 'live-flash' : ''}`}
+                    className={`scene-nav-item ${isSelected ? 'selected' : ''} ${allReady ? 'ready-to-start' : ''} ${isFlashing ? 'live-flash' : ''}`}
                     onClick={() => setSelectedSceneId(sc.id)}
                   >
                     <div className="scene-nav-top">
                       <span className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                         #{sc.sort_order}
                       </span>
-                      <span
-                        className={`badge ${
-                          sc.status === 'in_progress'
-                            ? 'badge-warn'
-                            : sc.status === 'completed'
-                              ? 'badge-ok'
-                              : 'badge-neutral'
-                        }`}
-                      >
-                        {SCENE_STATUS_LABELS[sc.status]}
-                      </span>
+                      {allReady ? (
+                        <span className="badge badge-ok">全組就緒・可啟動</span>
+                      ) : (
+                        <span
+                          className={`badge ${
+                            sc.status === 'in_progress'
+                              ? 'badge-warn'
+                              : sc.status === 'completed'
+                                ? 'badge-ok'
+                                : 'badge-neutral'
+                          }`}
+                        >
+                          {SCENE_STATUS_LABELS[sc.status]}
+                        </span>
+                      )}
                     </div>
                     <div className="scene-nav-title">{sc.title}</div>
                     <div className="scene-nav-time mono">
@@ -443,6 +462,35 @@ export function CommandCenterView({
                     </div>
                   )}
                 </div>
+                {currentScene.status === 'pending' &&
+                  isSceneAllReady(currentScene.id, currentScene.participating_unit_ids) && (
+                    <div
+                      style={{
+                        padding: '10px 16px',
+                        background: 'var(--ok-bg)',
+                        color: 'var(--ok)',
+                        fontWeight: 700,
+                        fontSize: 13.5,
+                        borderTop: '1px solid hsl(152, 42%, 82%)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 10,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span>本場所有參演單位已回報準備就緒，現在可以按下「啟動此場景」正式開始！</span>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          className="btn btn-ok btn-sm"
+                          onClick={() => handleSceneStatus(currentScene.id, 'in_progress')}
+                        >
+                          <Play size={14} /> 立即啟動演習
+                        </button>
+                      )}
+                    </div>
+                  )}
                 {currentScene.description && (
                   <div
                     className="panel-body"
@@ -453,22 +501,25 @@ export function CommandCenterView({
                 )}
               </div>
 
-              {/* Group Readiness Matrix */}
-              <div className="panel">
+              {/* Group Readiness Matrix (shown above checklist during pending, below during in_progress) */}
+              <div
+                className="panel"
+                style={{ order: currentScene.status === 'in_progress' ? 2 : 1 }}
+              >
                 <div className="panel-header">
-                  <h3 className="panel-title">各組準備狀況燈號</h3>
+                  <h3 className="panel-title">本場參演單位「準備」狀態</h3>
                   <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                    點擊任一組別可即時更新狀態或備註
+                    點擊任一組別可即時更新準備狀態或備註
                   </span>
                 </div>
                 <div className="panel-body">
-                  {snapshot.units.length === 0 ? (
+                  {getSceneUnits(currentScene.id, currentScene.participating_unit_ids).length === 0 ? (
                     <div className="empty-state" style={{ padding: 20 }}>
-                      尚未設定參演單位
+                      尚未設定本場參演單位
                     </div>
                   ) : (
                     <div className="readiness-grid">
-                      {snapshot.units.map((unit) => {
+                      {getSceneUnits(currentScene.id, currentScene.participating_unit_ids).map((unit) => {
                         const rec = getReadinessForUnit(currentScene.id, unit.id);
                         const status: ReadinessStatus = rec?.status || 'not_ready';
                         const isFlash = flashKeys.has(`readiness-${currentScene.id}-${unit.id}`);
@@ -528,7 +579,10 @@ export function CommandCenterView({
               </div>
 
               {/* Checklist Panel */}
-              <div className="panel">
+              <div
+                className="panel"
+                style={{ order: currentScene.status === 'in_progress' ? 1 : 2 }}
+              >
                 <div className="panel-header">
                   <h3 className="panel-title">
                     檢核項目即時狀況（{filteredChecklists.length}）

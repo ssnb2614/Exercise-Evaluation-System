@@ -298,6 +298,10 @@ async def _load_scene_out(db: AsyncSession, scene_id: int) -> SceneOut:
         .execution_options(populate_existing=True)
     )
     sc = (await db.execute(stmt)).scalar_one()
+    try:
+        p_unit_ids = json.loads(sc.participating_unit_ids_json or "[]")
+    except Exception:
+        p_unit_ids = []
     return SceneOut(
         id=sc.id,
         project_id=sc.project_id,
@@ -308,6 +312,7 @@ async def _load_scene_out(db: AsyncSession, scene_id: int) -> SceneOut:
         actual_start=sc.actual_start,
         actual_end=sc.actual_end,
         status=sc.status,
+        participating_unit_ids=p_unit_ids,
         description=sc.description,
         readiness_records=[ReadinessOut.model_validate(r) for r in sc.readiness_records],
         checklist_items=[ChecklistOut.model_validate(c) for c in sc.checklist_items],
@@ -332,6 +337,7 @@ async def create_scene(project_id: int, payload: SceneCreate, db: AsyncSession =
         title=payload.title.strip(),
         planned_start=payload.planned_start.strip(),
         planned_end=payload.planned_end.strip(),
+        participating_unit_ids_json=json.dumps(payload.participating_unit_ids or []),
         description=payload.description.strip(),
         status="pending",
     )
@@ -368,7 +374,12 @@ async def update_scene(scene_id: int, payload: SceneUpdate, db: AsyncSession = D
 
     fields = payload.model_dump(exclude_unset=True, exclude={"actor_name", "actor_role"})
     for key, val in fields.items():
-        setattr(scene, key, val.strip() if isinstance(val, str) else val)
+        if key == "participating_unit_ids":
+            scene.participating_unit_ids_json = json.dumps(val or [])
+        elif isinstance(val, str):
+            setattr(scene, key, val.strip())
+        else:
+            setattr(scene, key, val)
 
     activity = await record_activity(
         db,

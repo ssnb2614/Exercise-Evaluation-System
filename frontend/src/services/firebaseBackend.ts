@@ -213,7 +213,6 @@ export const firebaseApi = {
     batch.set(projDoc(db, pid), project);
 
     const unitsSpec = [
-      ['指揮管制組', 'CMD', '林組長', '#1e3a8a', '統籌通聯、狀況下達與總場控協調'],
       ['搶救滅火組', 'FIRE', '王分隊長', '#b91c1c', '火點壓制、破門搜救與煙霧管制'],
       ['緊急救護組', 'EMS', '張護理長', '#0f766e', '檢傷分類、急救處置與傷患後送'],
       ['後勤疏散組', 'LOG', '吳主任', '#b45309', '人員引導、集結清點與道具補給'],
@@ -227,6 +226,7 @@ export const firebaseApi = {
         name,
         code,
         contact_name: contact,
+        controller_ids: [],
         color_tag: color,
         notes,
         sort_order: idx + 1,
@@ -236,12 +236,12 @@ export const firebaseApi = {
     });
 
     const staffSpec = [
-      [units[0].id, '陳總教官', 'chief_controller', '0912-100-001', 'CH-1', '總場控指揮'],
-      [units[0].id, '林組長', 'instructor', '0912-100-002', 'CH-1', '指揮所場控'],
-      [units[1].id, '王分隊長', 'instructor', '0912-200-001', 'CH-2', 'A 區火點場控'],
-      [units[2].id, '張護理長', 'instructor', '0912-300-001', 'CH-3', '救護站檢傷場控'],
-      [units[3].id, '吳主任', 'logistics', '0912-400-001', 'CH-4', '道具借出與繳回清點'],
-      [units[3].id, '李助教', 'instructor', '0912-400-002', 'CH-4', '疏散動線場控'],
+      [null, '陳總教官', 'chief_controller', '0912-100-001', 'CH-1', '總場控指揮'],
+      [null, '林組長', 'instructor', '0912-100-002', 'CH-1', '現場總場控協調'],
+      [units[0].id, '王分隊長', 'instructor', '0912-200-001', 'CH-2', 'A 區火點場控'],
+      [units[1].id, '張護理長', 'instructor', '0912-300-001', 'CH-3', '救護站檢傷場控'],
+      [units[2].id, '吳主任', 'logistics', '0912-400-001', 'CH-4', '道具借出與繳回清點'],
+      [units[2].id, '李助教', 'instructor', '0912-400-002', 'CH-4', '疏散動線場控'],
     ] as const;
 
     for (const [unitId, name, role, phone, radio, notes] of staffSpec) {
@@ -285,10 +285,10 @@ export const firebaseApi = {
     });
 
     const readinessMap: ReadinessStatus[][] = [
-      ['ready', 'ready', 'ready', 'ready'],
-      ['ready', 'ready', 'preparing', 'issue'],
-      ['preparing', 'not_ready', 'preparing', 'not_ready'],
-      ['not_ready', 'not_ready', 'not_ready', 'not_ready'],
+      ['ready', 'ready', 'ready'],
+      ['ready', 'preparing', 'issue'],
+      ['not_ready', 'preparing', 'not_ready'],
+      ['not_ready', 'not_ready', 'not_ready'],
     ];
 
     scenes.forEach((sc, sIdx) => {
@@ -314,15 +314,15 @@ export const firebaseApi = {
     });
 
     const checklistSpec = [
-      [0, units[0].id, '全頻道無線電通聯清晰度測試完成', true, 'completed', '林組長', ''],
-      [0, units[1].id, '消防車與水線部署位置確認無障礙', true, 'completed', '王分隊長', ''],
-      [0, units[2].id, '救護站急救箱與 AED 電量檢查完成', true, 'completed', '張護理長', ''],
-      [1, units[0].id, '發布地震警報廣播並同步啟動應變指揮所', true, 'completed', '林組長', ''],
-      [1, units[3].id, '各樓層引導人員就位並開放疏散通道', true, 'issue', '李助教', '東側出口門鎖延遲，已改手動開啟並加派引導員'],
-      [1, units[1].id, 'A 區模擬煙霧啟動與初期滅火小隊入場', true, 'completed', '王分隊長', ''],
-      [1, units[2].id, '確認模擬傷患就位並開啟救護收容動線', false, 'in_progress', '張護理長', '尚有 2 名模擬傷患著裝定位中'],
-      [2, units[2].id, '完成 8 名模擬傷患檢傷分類掛牌', true, 'pending', '', ''],
-      [3, units[3].id, '無線電與演練道具全數繳回清點入庫', true, 'pending', '', ''],
+      [0, null, '全頻道無線電通聯清晰度測試完成', true, 'completed', '林組長', ''],
+      [0, units[0].id, '消防車與水線部署位置確認無障礙', true, 'completed', '王分隊長', ''],
+      [0, units[1].id, '救護站急救箱與 AED 電量檢查完成', true, 'completed', '張護理長', ''],
+      [1, null, '發布地震警報廣播並同步啟動應變指揮所', true, 'completed', '林組長', ''],
+      [1, units[2].id, '各樓層引導人員就位並開放疏散通道', true, 'issue', '李助教', '東側出口門鎖延遲，已改手動開啟並加派引導員'],
+      [1, units[0].id, 'A 區模擬煙霧啟動與初期滅火小隊入場', true, 'completed', '王分隊長', ''],
+      [1, units[1].id, '確認模擬傷患就位並開啟救護收容動線', false, 'in_progress', '張護理長', '尚有 2 名模擬傷患著裝定位中'],
+      [2, units[1].id, '完成 8 名模擬傷患檢傷分類掛牌', true, 'pending', '', ''],
+      [3, units[2].id, '無線電與演練道具全數繳回清點入庫', true, 'pending', '', ''],
     ] as const;
 
     checklistSpec.forEach(([sIdx, uid, title, critical, status, by, note], idx) => {
@@ -367,7 +367,7 @@ export const firebaseApi = {
     batch.set(doc(subCol(db, pid, 'checkouts'), String(coId)), {
       id: coId,
       prop_item_id: prop1Id,
-      unit_id: units[1].id,
+      unit_id: units[0].id,
       borrower_name: '王分隊長',
       quantity_out: 4,
       checked_out_at: nowIso(),
@@ -920,6 +920,7 @@ export const firebaseApi = {
       title: string;
       planned_start: string;
       planned_end: string;
+      participating_unit_ids?: number[];
       description: string;
       sort_order?: number;
     },
@@ -941,6 +942,7 @@ export const firebaseApi = {
       actual_start: null,
       actual_end: null,
       status: 'pending' as SceneStatus,
+      participating_unit_ids: body.participating_unit_ids || [],
       description: body.description.trim(),
     };
     const batch = writeBatch(db);
@@ -969,6 +971,7 @@ export const firebaseApi = {
       title: string;
       planned_start: string;
       planned_end: string;
+      participating_unit_ids: number[];
       description: string;
       sort_order: number;
     }>,
@@ -980,6 +983,9 @@ export const firebaseApi = {
     if (body.title !== undefined) updates.title = body.title.trim();
     if (body.planned_start !== undefined) updates.planned_start = body.planned_start.trim();
     if (body.planned_end !== undefined) updates.planned_end = body.planned_end.trim();
+    if (body.participating_unit_ids !== undefined) {
+      updates.participating_unit_ids = body.participating_unit_ids;
+    }
     if (body.description !== undefined) updates.description = body.description.trim();
     if (body.sort_order !== undefined) updates.sort_order = body.sort_order;
     await updateDoc(ref, updates);
@@ -1000,6 +1006,7 @@ export const firebaseApi = {
       title: string;
       planned_start: string;
       planned_end: string;
+      participating_unit_ids: number[];
       description: string;
     }>,
     actor?: ActorIdentity
@@ -1013,6 +1020,7 @@ export const firebaseApi = {
         title: item.title.trim(),
         planned_start: item.planned_start.trim(),
         planned_end: item.planned_end.trim(),
+        participating_unit_ids: item.participating_unit_ids || [],
         description: item.description.trim(),
       });
     }

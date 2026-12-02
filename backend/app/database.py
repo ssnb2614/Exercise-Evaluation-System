@@ -63,3 +63,11 @@ async def init_db() -> None:
             )
         except Exception:
             pass
+        try:
+            await conn.execute(
+                text(
+                    "ALTER TABLE scenes ADD COLUMN participating_unit_ids_json TEXT NOT NULL DEFAULT '[]'"
+                )
+            )
+        except Exception:
+            pass

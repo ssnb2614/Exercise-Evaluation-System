@@ -145,23 +145,29 @@ async def build_project_snapshot(db: AsyncSession, project_id: int) -> ProjectSn
             uo.controller_ids = []
         units_out.append(uo)
     staff_out = [StaffOut.model_validate(s) for s in project.staff]
-    scenes_out = [
-        SceneOut(
-            id=sc.id,
-            project_id=sc.project_id,
-            sort_order=sc.sort_order,
-            title=sc.title,
-            planned_start=sc.planned_start,
-            planned_end=sc.planned_end,
-            actual_start=sc.actual_start,
-            actual_end=sc.actual_end,
-            status=sc.status,
-            description=sc.description,
-            readiness_records=[ReadinessOut.model_validate(r) for r in sc.readiness_records],
-            checklist_items=[ChecklistOut.model_validate(c) for c in sc.checklist_items],
+    scenes_out = []
+    for sc in project.scenes:
+        try:
+            p_unit_ids = json.loads(sc.participating_unit_ids_json or "[]")
+        except Exception:
+            p_unit_ids = []
+        scenes_out.append(
+            SceneOut(
+                id=sc.id,
+                project_id=sc.project_id,
+                sort_order=sc.sort_order,
+                title=sc.title,
+                planned_start=sc.planned_start,
+                planned_end=sc.planned_end,
+                actual_start=sc.actual_start,
+                actual_end=sc.actual_end,
+                status=sc.status,
+                participating_unit_ids=p_unit_ids,
+                description=sc.description,
+                readiness_records=[ReadinessOut.model_validate(r) for r in sc.readiness_records],
+                checklist_items=[ChecklistOut.model_validate(c) for c in sc.checklist_items],
+            )
         )
-        for sc in project.scenes
-    ]
     props_out = [serialize_prop(p) for p in project.props]
     activities_out = [ActivityLogOut.model_validate(a) for a in activities]
     online_out = [
